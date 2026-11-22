@@ -38,10 +38,9 @@ turismo-asu-frontend/
 └── screens/
     ├── HomeScreen.js         # Lista de lugares/eventos/rutas con buscador y categorías
     ├── MapScreen.js          # Mapa con marcadores de lugares y eventos
-    ├── MapSearchScreen.js    # Búsqueda de lugares desde el mapa
     ├── RouteEditorScreen.js  # Editor de rutas personalizadas (drag & drop, swipe)
     ├── PlaceDetailScreen.js  # Detalle de un lugar turístico
-    ├── SearchScreen.js       # Búsqueda avanzada de lugares
+    ├── SearchScreen.js       # Búsqueda de lugares (la misma desde Inicio y desde el Mapa)
     └── OptionsScreen.js      # Ajustes: idioma, tema, borrar datos, acerca de
 ```
 
@@ -50,9 +49,8 @@ turismo-asu-frontend/
 | Pantalla | Descripción |
 |---|---|
 | `HomeScreen` | Lista de lugares cercanos con buscador y filtro por categoría (Gastronomía, Lugares, Hospedaje, Rutas). En la pestaña Rutas muestra rutas predeterminadas y rutas del usuario |
-| `SearchScreen` | Búsqueda avanzada de lugares por nombre |
+| `SearchScreen` | Búsqueda de lugares por nombre, usada tanto desde Inicio como desde el Mapa |
 | `MapScreen` | Mapa con marcadores de lugares y eventos, navegación a destino y visualización de rutas |
-| `MapSearchScreen` | Búsqueda de lugares directamente desde el mapa |
 | `RouteEditorScreen` | Editor de rutas personalizadas: añadir lugares, reordenar arrastrando, eliminar con swipe y guardar con nombre |
 | `PlaceDetailScreen` | Detalle completo de un lugar turístico (fotos, horarios, contacto) |
 | `OptionsScreen` | Ajustes de la app: idioma (ES/EN/PT), tema (claro/oscuro), borrar datos y sección "Acerca de" |

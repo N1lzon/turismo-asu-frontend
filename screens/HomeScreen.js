@@ -1,29 +1,35 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import {
-  View, Text, FlatList, Image, Modal, Pressable,
+  View, FlatList, Modal, Pressable,
   TouchableOpacity, StyleSheet, ActivityIndicator,
-  useWindowDimensions, RefreshControl,
+  useWindowDimensions, RefreshControl, ToastAndroid,
 } from 'react-native';
+import Text, { FitText, IconLabel } from '../components/AppText';
 import { useLocation } from '../location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import LeafletMap, { boundsRegion } from '../components/LeafletMap';
+import PlacePhoto from '../components/PlacePhoto';
+import LocationNotice from '../components/LocationNotice';
 import { BASE_URL, apiFetch } from '../config';
-import { fetchRouteOrStraight } from '../osrm';
 import { formatKm } from '../format';
 import {
   getPhoto, isOpen, formatTodayHours, formatDistance,
   isUpcomingEvent, formatEventDate, formatEventTime,
 } from '../place';
+import {
+  loadUserRoutes as readUserRoutes, deleteUserRoute as removeUserRoute, withGeometry, goToMap, goToRouteEditor,
+} from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
-const USER_ROUTES_KEY = '@user_routes';
-
-// Geometrías de rutas ya resueltas, para no repegarle a OSRM en cada foco
-const geometryCache = new Map();
+// Radios (en metros) con los que se piden los lugares cercanos. Se arranca por
+// el primero; si trae pocos se pasa al siguiente, y al final de la lista el
+// usuario puede pedir "más lejos". Pedir todo de una vez (50 km) bajaba los
+// ~1400 lugares, unos 430 KB, para mostrar sólo los primeros.
+const NEARBY_RADII = [3000, 10000, 50000];
+const MIN_NEARBY_RESULTS = 15;
 
 // Todas las tarjetas de la lista miden lo mismo: la foto/mapa fija más un cuerpo
 // con alto mínimo. El mínimo tiene aire de sobra sobre las 4 líneas del caso más
@@ -32,25 +38,14 @@ const geometryCache = new Map();
 const CARD_IMAGE_HEIGHT = 190;
 const CARD_BODY_MIN_HEIGHT = 96;
 const CARD_HEIGHT = CARD_IMAGE_HEIGHT + CARD_BODY_MIN_HEIGHT;
+// Alto del placeholder de los lugares sin foto
+const CARD_IMAGE_COMPACT_HEIGHT = 96;
 
 // GET que falla con cualquier respuesta no exitosa o que no sea JSON
 async function fetchJson(url) {
   const res = await apiFetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
-}
-
-// Añade a la ruta su trazado, distancia total y tramos
-async function withGeometry(route) {
-  const places = (route.places ?? []).filter((p) => p.lat != null && p.lng != null);
-  if (places.length < 2) return route;
-
-  const key = places.map((p) => p.id).join('-');
-  if (geometryCache.has(key)) return { ...route, ...geometryCache.get(key) };
-
-  const resolved = await fetchRouteOrStraight(places.map((p) => ({ lat: p.lat, lng: p.lng })));
-  if (resolved) geometryCache.set(key, resolved);
-  return { ...route, ...(resolved ?? {}) };
 }
 
 // Preview no interactiva del trazado de la ruta
@@ -138,30 +133,32 @@ function UserRoutesEmpty({ navigation, t }) {
       <Text style={[styles.emptySubtitle, { color: colors.textSub }]}>{t('no_user_routes')}</Text>
       <TouchableOpacity
         style={styles.emptyBtn}
-        // initial: false deja Map debajo en el stack; si no, RouteEditor queda
-        // como única ruta y al volver atrás el tab Mapa sigue mostrando el editor
-        onPress={() => navigation.navigate('Mapa', { screen: 'RouteEditor', initial: false })}
+        onPress={() => goToRouteEditor(navigation, { editorKey: Date.now() })}
         activeOpacity={0.85}
       >
         <Ionicons name="add" size={19} color="#fff" />
-        <Text style={styles.emptyBtnText}>{t('new_route')}</Text>
+        <FitText style={styles.emptyBtnText}>{t('new_route')}</FitText>
       </TouchableOpacity>
     </View>
   );
 }
 
-function PlaceCard({ item, onPress, navigation, t }) {
+// Memoizada: la lista puede tener cientos de tarjetas y no deben re-renderizarse
+// todas por cambios que no las afectan
+const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
   const { colors } = useTheme();
   const open = isOpen(item);
   const todayHours = formatTodayHours(item, t);
-  const photo = getPhoto(item);
 
   return (
-    <TouchableOpacity style={[styles.card, { backgroundColor: colors.card }]} onPress={onPress} activeOpacity={0.85}>
-      {photo
-        ? <Image source={{ uri: photo }} style={styles.cardImg} />
-        : <View style={[styles.cardImg, { backgroundColor: colors.photoPlaceholder }]} />
-      }
+    <TouchableOpacity
+      style={[styles.card, { backgroundColor: colors.card }]}
+      onPress={() => navigation.navigate('PlaceDetail', { place: item })}
+      activeOpacity={0.85}
+    >
+      {/* Casi ningún lugar tiene foto: el placeholder es más bajo para no
+          llenar la lista de bloques vacíos */}
+      <PlacePhoto item={item} style={getPhoto(item) ? styles.cardImg : styles.cardImgCompact} iconSize={40} />
       <View style={styles.cardBody}>
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
@@ -179,27 +176,23 @@ function PlaceCard({ item, onPress, navigation, t }) {
         </View>
         <TouchableOpacity
           style={styles.dirBtn}
-          onPress={() => navigation.navigate('Mapa', { screen: 'Map', params: { destination: item } })}
+          onPress={() => goToMap(navigation, { destination: item })}
         >
-          <Text style={styles.dirBtnText}>{t('directions')}</Text>
+          <FitText style={styles.dirBtnText} numberOfLines={1}>{t('directions')}</FitText>
           <Ionicons name="location" size={13} color="#fff" />
         </TouchableOpacity>
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 function EventCard({ item, onPress, t, language }) {
   const { colors } = useTheme();
-  const photo = getPhoto(item);
   const time = formatEventTime(item, t);
 
   return (
     <TouchableOpacity style={[styles.card, { backgroundColor: colors.card }]} onPress={onPress} activeOpacity={0.85}>
-      {photo
-        ? <Image source={{ uri: photo }} style={styles.cardImg} />
-        : <View style={[styles.cardImg, { backgroundColor: colors.photoPlaceholder }]} />
-      }
+      <PlacePhoto item={item} style={styles.cardImg} iconSize={52} icon="calendar" color="#E8611A" />
       <View style={styles.cardBody}>
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
@@ -232,7 +225,7 @@ function ErrorState({ onRetry, t }) {
       <Text style={[styles.emptySubtitle, { color: colors.textSub }]}>{t('error_subtitle')}</Text>
       <TouchableOpacity style={styles.emptyBtn} onPress={onRetry} activeOpacity={0.85}>
         <Ionicons name="refresh" size={18} color="#fff" />
-        <Text style={styles.emptyBtnText}>{t('retry')}</Text>
+        <FitText style={styles.emptyBtnText}>{t('retry')}</FitText>
       </TouchableOpacity>
     </View>
   );
@@ -242,6 +235,9 @@ export default function HomeScreen({ navigation }) {
   const { width: screenWidth } = useWindowDimensions();
   const { t, language } = useTranslation();
   const { colors } = useTheme();
+  // "Gastronomía" es una sola palabra y no puede partirse: en pantallas angostas
+  // se achica la letra para que entre en su quinto del ancho
+  const tabFontSize = Math.min(11, screenWidth / 35);
 
   const CATEGORIES = [
     { tKey: 'cat_gastronomy', key: 'gastronomia', icon: 'restaurant-outline' },
@@ -266,33 +262,50 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Índice en NEARBY_RADII del radio con el que se cargó la lista de lugares
+  const [nearbyTier, setNearbyTier] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Con el gesto de refrescar se mantiene la lista visible en vez del spinner
   const refreshingRef = useRef(false);
   refreshingRef.current = refreshing;
   // Al cambiar rápido de categoría sólo se aplica la respuesta de la última
   const fetchIdRef = useRef(0);
 
+  const fetchNearby = useCallback(async (tier) => {
+    const url = `${BASE_URL}/places/nearby?lat=${location.lat}&lng=${location.lng}`
+      + `&radius=${NEARBY_RADII[tier]}&category=${activeCategory}`;
+    const data = await fetchJson(url);
+    return Array.isArray(data) ? data : [];
+  }, [activeCategory, location]);
+
   const fetchItems = useCallback(async () => {
     const fetchId = ++fetchIdRef.current;
     if (!refreshingRef.current) setLoading(true);
+    setLoadingMore(false);
     setError(null);
     try {
       let data;
+      let tier = 0;
       if (activeCategory === 'routes') {
         const presets = await fetchJson(`${BASE_URL}/routes/presets`);
         const detailed = await Promise.all(
           presets.map((r) => fetchJson(`${BASE_URL}/routes/presets/${r.id}`))
         );
-        data = await Promise.all(detailed.map(withGeometry));
+        // El backend no marca las predefinidas: se marcan acá para distinguirlas
+        // de las del usuario (que se pueden editar y borrar)
+        data = await Promise.all(detailed.map((r) => withGeometry({ ...r, is_preset: true })));
       } else if (activeCategory === 'events') {
         const events = await fetchJson(`${BASE_URL}/events`);
         data = Array.isArray(events) ? events.filter(isUpcomingEvent) : [];
       } else {
-        data = await fetchJson(
-          `${BASE_URL}/places/nearby?lat=${location.lat}&lng=${location.lng}&radius=50000&category=${activeCategory}`
-        );
+        data = await fetchNearby(tier);
+        while (data.length < MIN_NEARBY_RESULTS && tier < NEARBY_RADII.length - 1) {
+          tier += 1;
+          data = await fetchNearby(tier);
+        }
       }
       if (fetchId !== fetchIdRef.current) return;
+      setNearbyTier(tier);
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
       if (fetchId !== fetchIdRef.current) return;
@@ -306,7 +319,26 @@ export default function HomeScreen({ navigation }) {
         setRefreshing(false);
       }
     }
-  }, [activeCategory, location]);
+  }, [activeCategory, fetchNearby]);
+
+  // "Ver lugares más lejos": vuelve a pedir con el siguiente radio sin vaciar la
+  // lista mientras tanto
+  const loadFarther = useCallback(async () => {
+    const tier = nearbyTier + 1;
+    if (tier >= NEARBY_RADII.length || loadingMore) return;
+    const fetchId = ++fetchIdRef.current;
+    setLoadingMore(true);
+    try {
+      const data = await fetchNearby(tier);
+      if (fetchId !== fetchIdRef.current) return;
+      setNearbyTier(tier);
+      setItems(data);
+    } catch {
+      if (fetchId === fetchIdRef.current) ToastAndroid.show(t('error_title'), ToastAndroid.SHORT);
+    } finally {
+      if (fetchId === fetchIdRef.current) setLoadingMore(false);
+    }
+  }, [nearbyTier, loadingMore, fetchNearby, t]);
 
   // No se pide nada hasta tener la ubicación del usuario, para no mostrar
   // lugares calculados desde la ubicación por defecto
@@ -316,8 +348,7 @@ export default function HomeScreen({ navigation }) {
   }, [locationReady, fetchItems]);
 
   const loadUserRoutes = useCallback(async () => {
-    const stored = await AsyncStorage.getItem(USER_ROUTES_KEY);
-    const saved = stored ? JSON.parse(stored) : [];
+    const saved = await readUserRoutes();
     // Primero se pinta lo que hay guardado y después llega el trazado: si no,
     // quien tiene rutas vería el estado vacío mientras responde OSRM
     setUserRoutes(saved);
@@ -352,12 +383,41 @@ export default function HomeScreen({ navigation }) {
     const updated = userRoutes.filter((r) => r.id !== deleteModalId);
     setDeleteModalId(null);
     setUserRoutes(updated);
-    await AsyncStorage.setItem(USER_ROUTES_KEY, JSON.stringify(updated));
+    // Se borra de lo guardado (no se reescribe la lista en memoria, que lleva
+    // además los trazados calculados)
+    await removeUserRoute(deleteModalId);
   };
 
   const isUserTab = activeCategory === 'routes' && routeSubTab === 'user';
+  const isPlacesTab = activeCategory !== 'routes' && activeCategory !== 'events';
   const listData = isUserTab ? userRoutes : items;
   const showLoading = (loading || !locationReady) && !isUserTab;
+  const canLoadFarther = isPlacesTab && !error && nearbyTier < NEARBY_RADII.length - 1;
+
+  const renderItem = useCallback(({ item }) => {
+    if (activeCategory === 'events') {
+      return (
+        <EventCard
+          item={item}
+          t={t}
+          language={language}
+          onPress={() => navigation.navigate('EventDetail', { event: item })}
+        />
+      );
+    }
+    if (activeCategory === 'routes') {
+      return (
+        <RouteCard
+          item={item}
+          navigation={navigation}
+          t={t}
+          language={language}
+          onDelete={isUserTab ? deleteUserRoute : undefined}
+        />
+      );
+    }
+    return <PlaceCard item={item} navigation={navigation} t={t} />;
+  }, [activeCategory, isUserTab, navigation, t, language]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]} edges={['top']}>
@@ -380,7 +440,7 @@ export default function HomeScreen({ navigation }) {
               onPress={() => setActiveCategory(cat.key)}
             >
               <Ionicons name={cat.icon} size={22} color={active ? '#E8611A' : colors.textSub} />
-              <Text style={[styles.tabLabel, { color: active ? '#E8611A' : colors.textSub }, active && styles.tabLabelActive]}>
+              <Text style={[styles.tabLabel, { color: active ? '#E8611A' : colors.textSub, fontSize: tabFontSize }, active && styles.tabLabelActive]}>
                 {t(cat.tKey)}
               </Text>
               {active && <View style={styles.tabUnderline} />}
@@ -418,28 +478,36 @@ export default function HomeScreen({ navigation }) {
           <FlatList
             data={listData}
             keyExtractor={(item) => String(item.id)}
-            renderItem={({ item }) =>
-              activeCategory === 'events'
-                ? (
-                  <EventCard
-                    item={item}
-                    t={t}
-                    language={language}
-                    onPress={() => navigation.navigate('EventDetail', { event: item })}
-                  />
-                )
-                : activeCategory === 'routes'
-                  ? <RouteCard
-                      item={item}
-                      navigation={navigation}
-                      t={t}
-                      language={language}
-                      onDelete={isUserTab ? deleteUserRoute : undefined}
-                    />
-                  : <PlaceCard item={item} onPress={() => navigation.navigate('PlaceDetail', { place: item })} navigation={navigation} t={t} />
-            }
+            renderItem={renderItem}
             contentContainerStyle={[styles.list, listData.length === 0 && styles.listEmpty]}
             showsVerticalScrollIndicator={false}
+            // Las tarjetas son altas: con pocas por tanda se dibuja rápido la
+            // primera pantalla y el resto a medida que se scrollea
+            initialNumToRender={3}
+            maxToRenderPerBatch={4}
+            windowSize={7}
+            // Sólo en lugares: con los WebView de las rutas podría dejar mapas en blanco
+            removeClippedSubviews={isPlacesTab}
+            ListHeaderComponent={isPlacesTab ? <LocationNotice style={styles.locationNotice} /> : null}
+            ListFooterComponent={
+              canLoadFarther && listData.length > 0 ? (
+                <TouchableOpacity
+                  style={[styles.moreBtn, { borderColor: colors.borderMid }]}
+                  onPress={loadFarther}
+                  disabled={loadingMore}
+                  activeOpacity={0.85}
+                >
+                  {loadingMore
+                    ? <ActivityIndicator size="small" color="#E8611A" />
+                    : (
+                      <IconLabel icon="expand-outline" iconSize={17} style={[styles.moreBtnText, { color: colors.text }]}>
+                        {t('load_farther', { d: formatKm(NEARBY_RADII[nearbyTier + 1], language) })}
+                      </IconLabel>
+                    )
+                  }
+                </TouchableOpacity>
+              ) : null
+            }
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -479,7 +547,7 @@ export default function HomeScreen({ navigation }) {
               <Text style={[styles.modalMsg, { color: colors.textSub }]}>{t('delete_route_confirm')}</Text>
             </View>
             <TouchableOpacity
-              style={[styles.modalItem, { justifyContent: 'center', borderBottomColor: colors.border }]}
+              style={[styles.modalItem, { borderBottomColor: colors.border }]}
               onPress={confirmDeleteUserRoute}
               activeOpacity={0.7}
             >
@@ -519,7 +587,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   tabLabel: {
-    fontSize: 11,
     marginTop: 3,
     alignSelf: 'stretch',
     textAlign: 'center',
@@ -538,11 +605,12 @@ const styles = StyleSheet.create({
   },
   routeSubTab: {
     flex: 1,
-    alignItems: 'center',
     paddingVertical: 10,
     position: 'relative',
   },
   routeSubTabText: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
     fontSize: 13,
     fontWeight: '500',
   },
@@ -567,6 +635,10 @@ const styles = StyleSheet.create({
   cardImg: {
     width: '100%',
     height: CARD_IMAGE_HEIGHT,
+  },
+  cardImgCompact: {
+    width: '100%',
+    height: CARD_IMAGE_COMPACT_HEIGHT,
   },
   routeCard: {
     height: CARD_HEIGHT,
@@ -608,9 +680,16 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     gap: 5,
+    flexShrink: 0,
   },
-  dirBtnText: { color: '#fff', fontSize: 13, fontWeight: '500' },
+  dirBtnText: { color: '#fff', fontSize: 13, fontWeight: '500', flexShrink: 0 },
   emptyText: { textAlign: 'center', marginTop: 60, fontSize: 14 },
+  locationNotice: { marginBottom: 2 },
+  moreBtn: {
+    justifyContent: 'center', paddingHorizontal: 12,
+    borderWidth: 1, borderRadius: 24, paddingVertical: 12, minHeight: 46,
+  },
+  moreBtnText: { fontSize: 14.5, fontWeight: '600' },
 
   // Estado vacío de "Mis rutas"
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
@@ -621,8 +700,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyIconPin: { position: 'absolute', top: 12, left: 18 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
-  emptySubtitle: { fontSize: 13.5, textAlign: 'center', lineHeight: 19, marginBottom: 20 },
+  emptyTitle: { alignSelf: 'stretch', textAlign: 'center', fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  emptySubtitle: { alignSelf: 'stretch', textAlign: 'center', fontSize: 13.5, lineHeight: 19, marginBottom: 20 },
   emptyBtn: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#E8611A', borderRadius: 24,
@@ -663,13 +742,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalDestructiveText: {
+    flex: 1,
+    textAlign: 'center',
     fontSize: 16,
     color: '#E8344E',
     fontWeight: '600',
   },
   modalCancelBtn: {
     paddingVertical: 14,
-    alignItems: 'center',
   },
-  modalCancelText: { fontSize: 15 },
+  modalCancelText: { textAlign: 'center', fontSize: 15 },
 });

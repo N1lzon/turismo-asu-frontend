@@ -1,17 +1,21 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity,
-  StyleSheet, ActivityIndicator, Linking, Image, Alert,
+  View, TouchableOpacity, ScrollView,
+  StyleSheet, ActivityIndicator, Linking, Alert, BackHandler, ToastAndroid,
 } from 'react-native';
+import Text, { FitText, IconLabel } from '../components/AppText';
 import LeafletMap from '../components/LeafletMap';
 import RouteSheet, { SHEET_COLLAPSED_HEIGHT } from '../components/RouteSheet';
-import { useLocation, resolvePosition } from '../location';
+import PlacePhoto from '../components/PlacePhoto';
+import { useLocation } from '../location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { BASE_URL, apiFetch } from '../config';
-import { OSRM_BASE } from '../osrm';
-import { getPhoto, isOpen, formatTodayHours, formatDistance } from '../place';
+import { fetchRouteOrStraight, haversineMeters, walkingSeconds } from '../osrm';
+import { formatKm, formatDuration } from '../format';
+import { isOpen, formatTodayHours, formatDistance } from '../place';
+import { PLACE_CATEGORIES, getCategory } from '../category';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
@@ -22,27 +26,36 @@ const ASUNCION = {
   longitudeDelta: 0.05,
 };
 
+// Radio de los cercanos al abrir el mapa o al centrar en el usuario
+const NEARBY_RADIUS = 1000;
+// Límites del radio de "Buscar en esta zona": con el mapa muy alejado se
+// bajarían cientos de lugares y los marcadores taparían todo
+const AREA_MIN_RADIUS = 500;
+const AREA_MAX_RADIUS = 3000;
+
+const FIT_PADDING = { edgePadding: { top: 80, right: 50, bottom: 120, left: 50 }, animated: true };
+
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// Distancia desde el usuario, sólo si hay una ubicación real
+function distanceFromUser(place, userLoc) {
+  if (!userLoc || place.lat == null || place.lng == null) return null;
+  return haversineMeters(userLoc.latitude, userLoc.longitude, place.lat, place.lng);
+}
+
 // Tarjeta inferior con el lugar tocado en el mapa
-function PlacePreviewCard({ place, onClose, onDetails, onDirections }) {
+function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const photo = getPhoto(place);
   const open = isOpen(place);
   const hours = formatTodayHours(place, t);
-  const distance = formatDistance(place.distance_meters, t);
+  const distance = formatDistance(distanceFromUser(place, userLoc), t);
   const meta = [hours, distance].filter(Boolean).join('  ·  ');
 
   return (
     <View style={[styles.previewCard, { backgroundColor: colors.modalBg }]}>
       <TouchableOpacity style={styles.previewTop} onPress={onDetails} activeOpacity={0.8}>
-        {photo
-          ? <Image source={{ uri: photo }} style={styles.previewPhoto} />
-          : (
-            <View style={[styles.previewPhoto, styles.previewPhotoEmpty, { backgroundColor: colors.photoPlaceholder }]}>
-              <Ionicons name="image-outline" size={22} color={colors.textMuted} />
-            </View>
-          )
-        }
+        <PlacePhoto item={place} style={styles.previewPhoto} iconSize={26} />
         <View style={styles.previewInfo}>
           <Text style={[styles.previewName, { color: colors.text }]} numberOfLines={2}>{place.name}</Text>
           {open !== null && (
@@ -51,7 +64,7 @@ function PlacePreviewCard({ place, onClose, onDetails, onDirections }) {
             </Text>
           )}
           {meta ? (
-            <Text style={[styles.previewMeta, { color: colors.textSub }]} numberOfLines={1}>{meta}</Text>
+            <Text style={[styles.previewMeta, { color: colors.textSub }]} numberOfLines={2}>{meta}</Text>
           ) : null}
         </View>
         <TouchableOpacity
@@ -69,24 +82,134 @@ function PlacePreviewCard({ place, onClose, onDetails, onDirections }) {
           onPress={onDetails}
           activeOpacity={0.85}
         >
-          <Ionicons name="information-circle-outline" size={17} color={colors.text} />
-          <Text style={[styles.previewBtnText, { color: colors.text }]}>{t('view_details')}</Text>
+          <IconLabel icon="information-circle-outline" iconSize={17} style={[styles.previewBtnText, { color: colors.text }]}>
+            {t('view_details')}
+          </IconLabel>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.previewBtn, styles.previewBtnPrimary]}
           onPress={onDirections}
           activeOpacity={0.85}
         >
-          <Ionicons name="navigate" size={16} color="#fff" />
-          <Text style={[styles.previewBtnText, { color: '#fff' }]}>{t('directions')}</Text>
+          <IconLabel icon="navigate" style={[styles.previewBtnText, { color: '#fff' }]}>{t('directions')}</IconLabel>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
+// "Cómo llegar" a un único destino: distancia, tiempos estimados y la app de
+// mapas como acción principal (la navegación paso a paso es cosa de ella)
+function DestinationCard({ place, info, fromCenter, onClose, onDetails, onOpenMaps }) {
+  const { t, language } = useTranslation();
+  const { colors } = useTheme();
+  const category = getCategory(place.category);
+
+  const walk = info ? formatDuration(walkingSeconds(info.distanceMeters, { straight: info.straight }), t) : null;
+  const drive = info ? formatDuration(info.durationSeconds, t) : null;
+
+  return (
+    <View style={[styles.previewCard, { backgroundColor: colors.modalBg }]}>
+      <View style={styles.previewTop}>
+        <PlacePhoto item={place} style={styles.destPhoto} iconSize={24} />
+        <View style={styles.previewInfo}>
+          <Text style={[styles.previewName, { color: colors.text }]} numberOfLines={2}>{place.name}</Text>
+          {category.tKey && (
+            <Text style={[styles.previewMeta, { color: colors.textSub }]}>{t(category.tKey)}</Text>
+          )}
+        </View>
+        <TouchableOpacity
+          onPress={onClose}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={styles.previewClose}
+        >
+          <Ionicons name="close" size={20} color={colors.textSub} />
+        </TouchableOpacity>
+      </View>
+
+      {info ? (
+        <View style={styles.destStats}>
+          <FitText style={[styles.destDistance, { color: colors.text }]}>{formatKm(info.distanceMeters, language)}</FitText>
+          {walk && (
+            <View style={styles.destStat}>
+              <Ionicons name="walk" size={16} color={colors.textSub} />
+              <Text numberOfLines={1} style={[styles.destStatText, { color: colors.textSub }]}>{walk}</Text>
+            </View>
+          )}
+          {drive && (
+            <View style={styles.destStat}>
+              <Ionicons name="car" size={16} color={colors.textSub} />
+              <Text numberOfLines={1} style={[styles.destStatText, { color: colors.textSub }]}>{drive}</Text>
+            </View>
+          )}
+        </View>
+      ) : (
+        <View style={styles.destStats}>
+          <ActivityIndicator size="small" color="#E8611A" />
+          <Text style={[styles.destStatText, { color: colors.textSub }]}>{t('calculating')}</Text>
+        </View>
+      )}
+
+      {fromCenter && (
+        <View style={styles.destNote}>
+          <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
+          <Text style={[styles.destNoteText, { color: colors.textMuted }]}>{t('from_city_center')}</Text>
+        </View>
+      )}
+
+      <View style={styles.previewBtns}>
+        <TouchableOpacity
+          style={[styles.previewBtn, styles.previewBtnOutline, { borderColor: colors.borderMid, flex: 0.8 }]}
+          onPress={onDetails}
+          activeOpacity={0.85}
+        >
+          <Text style={[styles.previewBtnText, { color: colors.text }]}>{t('view_details')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.previewBtn, styles.previewBtnPrimary, { flex: 1.4 }]}
+          onPress={onOpenMaps}
+          activeOpacity={0.85}
+        >
+          <IconLabel icon="navigate" style={[styles.previewBtnText, { color: '#fff' }]}>{t('open_google_maps')}</IconLabel>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function CategoryChips({ value, onChange }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const options = [{ key: 'all', tKey: 'all_categories', color: '#E8611A' }, ...PLACE_CATEGORIES];
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.chips}
+      keyboardShouldPersistTaps="handled"
+    >
+      {options.map((c) => {
+        const active = value === c.key;
+        return (
+          <TouchableOpacity
+            key={c.key}
+            style={[styles.chip, { backgroundColor: active ? c.color : colors.mapSearchBg }]}
+            onPress={() => onChange(c.key)}
+            activeOpacity={0.85}
+          >
+            {c.icon && <Ionicons name={c.icon} size={14} color={active ? '#fff' : c.color} />}
+            <FitText style={[styles.chipText, { color: active ? '#fff' : colors.text }]}>{t(c.tKey)}</FitText>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 export default function MapScreen({ route, navigation }) {
   const mapRef = useRef(null);
+  const sheetRef = useRef(null);
   const { t } = useTranslation();
   const { colors, isDark } = useTheme();
   const [region, setRegion] = useState(ASUNCION);
@@ -96,23 +219,37 @@ export default function MapScreen({ route, navigation }) {
   const [routePolyline, setRoutePolyline] = useState([]);
   const [routePlaces, setRoutePlaces] = useState([]);
   const [currentRouteData, setCurrentRouteData] = useState(null);
+  // "Cómo llegar" a un único lugar, con su distancia y tiempos una vez resueltos
+  const [destination, setDestination] = useState(null);
+  const [destinationInfo, setDestinationInfo] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  // Zona a la que el usuario movió el mapa, mientras no la haya buscado
+  const [pendingArea, setPendingArea] = useState(null);
   const [locating, setLocating] = useState(false);
   const {
     location: userLocation,
     locationRef: userLocationRef,
-    setLocation: setUserLocation,
     ready: locationReady,
+    hasFix,
+    refresh: refreshLocation,
   } = useLocation();
   // Último routeData cargado. Se compara por referencia: cada navegación trae un
   // objeto nuevo (p. ej. la misma ruta recién editada) y hay que volver a pintarla
   const lastLoadedRouteRef = useRef(null);
   const didInitRef = useRef(false);
   const locatingRef = useRef(false);
+  // Sólo se aplica la última carga (cercanos o trazado), así una respuesta
+  // lenta no pisa lo que el usuario pidió después
+  const nearbyRequestRef = useRef(0);
+  const routeRequestRef = useRef(0);
 
-  // Espejo de routePlaces para poder consultarlo desde efectos y callbacks
-  // sin volver a crearlos en cada cambio
+  // Espejos para consultar el estado desde efectos y callbacks sin recrearlos
   const routePlacesRef = useRef(routePlaces);
   routePlacesRef.current = routePlaces;
+  const selectedPlaceRef = useRef(selectedPlace);
+  selectedPlaceRef.current = selectedPlace;
+
+  const showingRoute = routePlaces.length > 0;
 
   // Centrado inicial + carga de cercanos: una sola vez, cuando la ubicación ya
   // está resuelta. Las actualizaciones posteriores (botón de centrar) no deben
@@ -144,6 +281,9 @@ export default function MapScreen({ route, navigation }) {
       if (routeData?.places?.length > 0 && lastLoadedRouteRef.current !== routeData) {
         lastLoadedRouteRef.current = routeData;
         setSelectedPlace(null);
+        setDestination(null);
+        setDestinationInfo(null);
+        setPendingArea(null);
         setRoutePlaces(routeData.places);
         setCurrentRouteData(routeData);
         setPlaces([]);
@@ -153,55 +293,83 @@ export default function MapScreen({ route, navigation }) {
   );
 
   useEffect(() => {
-    const destination = route?.params?.destination;
-    if (destination?.lat != null) {
+    const dest = route?.params?.destination;
+    if (dest?.lat != null) {
       navigation.setParams({ destination: null });
-      routeToDestination(destination);
+      routeToDestination(dest);
     }
   }, [route?.params?.destination]);
 
-  const routeToDestination = async (dest) => {
-    setSelectedPlace(null);
-    setCurrentRouteData(null);
-    setLoading(true);
-    setPlaces([]);
-    setRoutePolyline([]);
-    setRoutePlaces([dest]);
+  // Botón Atrás de Android: primero cierra la tarjeta del lugar o pliega el
+  // panel de la ruta; recién después deja que la navegación siga su curso. Si
+  // había una ruta o un destino en pantalla se descarta al salir, para que no
+  // siga ahí la próxima vez que se abra el mapa.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (selectedPlaceRef.current) {
+          setSelectedPlace(null);
+          return true;
+        }
+        if (sheetRef.current?.isExpanded()) {
+          sheetRef.current.collapse();
+          return true;
+        }
+        if (routePlacesRef.current.length > 0) clearRouteRef.current();
+        return false;
+      });
+      return () => sub.remove();
+    }, [])
+  );
 
-    let originLat = ASUNCION.latitude;
-    let originLng = ASUNCION.longitude;
-    if (userLocationRef.current) {
-      originLat = userLocationRef.current.latitude;
-      originLng = userLocationRef.current.longitude;
-    }
-
-    const origin = { lat: originLat, lng: originLng };
-    const pts = [origin, { lat: dest.lat, lng: dest.lng }];
-    const coordStr = pts.map((p) => `${p.lng},${p.lat}`).join(';');
-    try {
-      const res = await fetch(`${OSRM_BASE}/${coordStr}?overview=full&geometries=geojson`);
-      const data = await res.json();
-      if (data.routes?.[0]?.geometry?.coordinates) {
-        setRoutePolyline(data.routes[0].geometry.coordinates.map(([lng, lat]) => ({ latitude: lat, longitude: lng })));
-      }
-    } catch {
-      setRoutePolyline(pts.map((p) => ({ latitude: p.lat, longitude: p.lng })));
-    } finally {
-      setLoading(false);
-    }
+  const fitTo = (points) => {
     setTimeout(() => {
       mapRef.current?.invalidateSize();
       mapRef.current?.fitToCoordinates(
-        pts.map((p) => ({ latitude: p.lat, longitude: p.lng })),
-        { edgePadding: { top: 80, right: 50, bottom: 120, left: 50 }, animated: true }
+        points.map((p) => ({ latitude: p.lat, longitude: p.lng })),
+        FIT_PADDING,
       );
     }, 300);
   };
 
+  const routeToDestination = async (dest) => {
+    const requestId = ++routeRequestRef.current;
+    setSelectedPlace(null);
+    setCurrentRouteData(null);
+    lastLoadedRouteRef.current = null;
+    setPendingArea(null);
+    setPlaces([]);
+    setRoutePolyline([]);
+    setRoutePlaces([dest]);
+    setDestination(dest);
+    setDestinationInfo(null);
+    setLoading(true);
+
+    // Sin ubicación real se calcula desde el centro, y la tarjeta lo avisa
+    const userLoc = userLocationRef.current ?? ASUNCION;
+    const pts = [{ lat: userLoc.latitude, lng: userLoc.longitude }, { lat: dest.lat, lng: dest.lng }];
+    const resolved = await fetchRouteOrStraight(pts, { overview: 'full' });
+    if (requestId !== routeRequestRef.current) return;
+
+    setLoading(false);
+    if (resolved) {
+      setRoutePolyline(resolved.geometry);
+      setDestinationInfo({
+        distanceMeters: resolved.distanceMeters,
+        durationSeconds: resolved.durationSeconds,
+        straight: resolved.durationSeconds == null,
+      });
+    }
+    fitTo(pts);
+  };
+
   const loadRouteOnMap = async (pts) => {
+    const requestId = ++routeRequestRef.current;
     const validPts = pts.filter((p) => p.lat != null && p.lng != null);
+    setRoutePolyline([]);
     if (validPts.length < 2) {
       setLoading(false);
+      if (validPts.length === 1) fitTo(validPts);
       return;
     }
 
@@ -210,70 +378,82 @@ export default function MapScreen({ route, navigation }) {
       ? [{ lat: userLoc.latitude, lng: userLoc.longitude }, ...validPts]
       : validPts;
 
-    const coordStr = osrmPts.map((p) => `${p.lng},${p.lat}`).join(';');
     setLoading(true);
-    try {
-      const res = await fetch(`${OSRM_BASE}/${coordStr}?overview=full&geometries=geojson`);
-      const data = await res.json();
-      if (data.routes?.[0]?.geometry?.coordinates) {
-        setRoutePolyline(data.routes[0].geometry.coordinates.map(([lng, lat]) => ({ latitude: lat, longitude: lng })));
-      }
-    } catch {
-      setRoutePolyline(osrmPts.map((p) => ({ latitude: p.lat, longitude: p.lng })));
-    } finally {
-      setLoading(false);
-    }
-
-    const fitPts = osrmPts.map((p) => ({ latitude: p.lat, longitude: p.lng }));
-    setTimeout(() => {
-      mapRef.current?.invalidateSize();
-      mapRef.current?.fitToCoordinates(fitPts, {
-        edgePadding: { top: 80, right: 50, bottom: 120, left: 50 }, animated: true,
-      });
-    }, 300);
+    const resolved = await fetchRouteOrStraight(osrmPts, { overview: 'full' });
+    if (requestId !== routeRequestRef.current) return;
+    setLoading(false);
+    if (resolved) setRoutePolyline(resolved.geometry);
+    fitTo(osrmPts);
   };
 
   const clearRoute = () => {
+    routeRequestRef.current++;
+    setLoading(false);
     setRoutePolyline([]);
     setRoutePlaces([]);
     setCurrentRouteData(null);
+    setDestination(null);
+    setDestinationInfo(null);
     lastLoadedRouteRef.current = null;
     navigation.setParams({ routeData: null });
+    // Al salir del modo ruta vuelven los cercanos de donde esté el usuario
+    const loc = userLocationRef.current ?? ASUNCION;
+    fetchNearby(loc.latitude, loc.longitude);
   };
 
-  const openInExternalApp = () => {
-    let url;
-    if (routePlaces.length > 1) {
-      const stops = routePlaces.map((p) => `${p.lat},${p.lng}`).join('/');
-      url = `https://www.google.com/maps/dir/${stops}`;
-    } else {
-      const dest = routePlaces[0];
-      const label = encodeURIComponent(dest.name ?? '');
-      url = `geo:${dest.lat},${dest.lng}?q=${dest.lat},${dest.lng}(${label})`;
-    }
-    Linking.openURL(url).catch(() => Alert.alert(t('open_external_error')));
+  const clearRouteRef = useRef(clearRoute);
+  clearRouteRef.current = clearRoute;
+
+  const openUrl = (url) => Linking.openURL(url).catch(() => Alert.alert(t('open_external_error')));
+
+  const openRouteInExternalApp = () => {
+    const stops = routePlaces.map((p) => `${p.lat},${p.lng}`).join('/');
+    openUrl(`https://www.google.com/maps/dir/${stops}`);
   };
 
-  const fetchNearby = async (lat, lng) => {
+  // Google Maps arma el recorrido desde la ubicación del teléfono
+  const openDestinationInMaps = () => {
+    openUrl(`https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}`);
+  };
+
+  const fetchNearby = async (lat, lng, radius = NEARBY_RADIUS) => {
+    const requestId = ++nearbyRequestRef.current;
     setLoading(true);
+    let data = [];
     try {
-      const res = await apiFetch(`${BASE_URL}/places/nearby?lat=${lat}&lng=${lng}&radius=500`);
-      const data = JSON.parse(await res.text());
-      setPlaces(Array.isArray(data) ? data : []);
+      const res = await apiFetch(`${BASE_URL}/places/nearby?lat=${lat}&lng=${lng}&radius=${radius}`);
+      const json = res.ok ? await res.json() : [];
+      data = Array.isArray(json) ? json : [];
     } catch {
-      setPlaces([]);
-    } finally {
-      setLoading(false);
+      data = [];
     }
+    if (requestId !== nearbyRequestRef.current) return;
+    // Si mientras tanto se abrió una ruta, los cercanos ya no corresponden
+    if (routePlacesRef.current.length === 0) setPlaces(data);
+    setLoading(false);
   };
+
+  const searchPendingArea = () => {
+    if (!pendingArea) return;
+    setSelectedPlace(null);
+    fetchNearby(
+      pendingArea.latitude,
+      pendingArea.longitude,
+      clamp(pendingArea.radius, AREA_MIN_RADIUS, AREA_MAX_RADIUS),
+    );
+    setPendingArea(null);
+  };
+
+  const handleUserMove = useCallback((area) => {
+    if (routePlacesRef.current.length === 0) setPendingArea(area);
+  }, []);
 
   const centerMapOn = (loc) =>
     mapRef.current?.animateToRegion({ ...loc, latitudeDelta: 0.01, longitudeDelta: 0.01 }, 500);
 
   const centerOnUser = async () => {
     // Con una ruta en pantalla el botón sólo mueve la cámara: no se vuelve a
-    // pedir el GPS ni se toca la ubicación compartida, así la ruta y el punto
-    // azul quedan como están
+    // pedir el GPS, así la ruta y el punto azul quedan como están
     if (routePlacesRef.current.length > 0 && userLocationRef.current) {
       centerMapOn(userLocationRef.current);
       return;
@@ -282,20 +462,18 @@ export default function MapScreen({ route, navigation }) {
     if (locatingRef.current) return;
     locatingRef.current = true;
     setLocating(true);
-    try {
-      // Centra con el fix rápido y vuelve a centrar cuando llega el preciso
-      await resolvePosition((loc) => {
-        setUserLocation(loc);
-        centerMapOn(loc);
-      });
-    } catch {
-      // Sin permiso o el GPS no respondió a tiempo: el mapa se queda donde está
-    } finally {
-      locatingRef.current = false;
-      setLocating(false);
-      // Los cercanos sólo se refrescan fuera del modo ruta, para no tapar la ruta
-      const loc = userLocationRef.current;
-      if (loc && routePlacesRef.current.length === 0) fetchNearby(loc.latitude, loc.longitude);
+    // Centra con el fix rápido y vuelve a centrar cuando llega el preciso
+    const loc = await refreshLocation(centerMapOn);
+    locatingRef.current = false;
+    setLocating(false);
+    if (!loc) {
+      ToastAndroid.show(t('location_off_title'), ToastAndroid.SHORT);
+      return;
+    }
+    // Los cercanos sólo se refrescan fuera del modo ruta, para no tapar la ruta
+    if (routePlacesRef.current.length === 0) {
+      setPendingArea(null);
+      fetchNearby(loc.latitude, loc.longitude);
     }
   };
 
@@ -307,13 +485,24 @@ export default function MapScreen({ route, navigation }) {
     }, 500);
   };
 
+  const visiblePlaces = useMemo(
+    () => (categoryFilter === 'all' ? places : places.filter((p) => p.category === categoryFilter)),
+    [places, categoryFilter],
+  );
+
   const handleMarkerPress = useCallback((id) => {
-    const place = places.find((p) => String(p.id) === String(id));
+    const place = visiblePlaces.find((p) => String(p.id) === String(id));
     if (place) focusPlace(place);
-  }, [places]);
+  }, [visiblePlaces]);
+
+  const changeCategory = (key) => {
+    setCategoryFilter(key);
+    if (selectedPlace && key !== 'all' && selectedPlace.category !== key) setSelectedPlace(null);
+  };
 
   const openRouteEditor = () => navigation.navigate('RouteEditor', {
     initialPlaces: routePlaces,
+    editorKey: Date.now(),
     // Sólo las rutas guardadas del usuario se editan en el lugar; predefinidas y
     // borradores se guardan como una ruta nueva
     ...(currentRouteData && !currentRouteData.is_preset && !currentRouteData.is_draft
@@ -321,7 +510,22 @@ export default function MapScreen({ route, navigation }) {
       : {}),
   });
 
-  const showingRoute = routePlaces.length > 0;
+  const openPlace = (place) => navigation.navigate('PlaceDetail', { place });
+
+  const userLoc = hasFix ? userLocation : null;
+
+  const locateButton = (
+    <TouchableOpacity
+      style={[styles.locateBtn, { backgroundColor: colors.mapSearchBg }]}
+      onPress={centerOnUser}
+      disabled={locating}
+    >
+      {locating
+        ? <ActivityIndicator size="small" color="#E8611A" />
+        : <Ionicons name={hasFix ? 'locate' : 'locate-outline'} size={20} color="#E8611A" />
+      }
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
@@ -329,13 +533,14 @@ export default function MapScreen({ route, navigation }) {
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
-        markers={places}
+        markers={visiblePlaces}
         routeMarkers={routePlaces}
         polylineCoords={routePolyline}
-        userLocation={userLocation}
+        userLocation={userLoc}
         isDark={isDark}
         onMarkerPress={handleMarkerPress}
         onMapPress={() => setSelectedPlace(null)}
+        onUserMove={handleUserMove}
       />
 
       <SafeAreaView edges={['top']} style={styles.searchWrapper} pointerEvents="box-none">
@@ -347,64 +552,71 @@ export default function MapScreen({ route, navigation }) {
           <Ionicons name="search" size={18} color={colors.placeholder} style={{ marginRight: 8 }} />
           <Text style={[styles.searchPlaceholder, { color: colors.placeholder }]}>{t('search_placeholder')}</Text>
         </TouchableOpacity>
+
+        {!showingRoute && <CategoryChips value={categoryFilter} onChange={changeCategory} />}
+
+        <View style={styles.topCenter} pointerEvents="box-none">
+          {loading ? (
+            <View style={[styles.loadingPill, { backgroundColor: colors.mapSearchBg }]}>
+              <ActivityIndicator color="#E8611A" />
+            </View>
+          ) : pendingArea && !showingRoute ? (
+            <TouchableOpacity
+              style={[styles.areaBtn, { backgroundColor: colors.mapSearchBg }]}
+              onPress={searchPendingArea}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="search" size={15} color="#E8611A" />
+              <FitText style={styles.areaBtnText}>{t('search_this_area')}</FitText>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </SafeAreaView>
 
-      {loading && (
-        <View style={[styles.loadingOverlay, { backgroundColor: colors.mapSearchBg }]}>
-          <ActivityIndicator color="#E8611A" />
-        </View>
-      )}
-
-      {showingRoute ? (
+      {showingRoute && !destination ? (
         <>
           {/* El botón de centrar queda por encima del panel plegado */}
           <View style={[styles.locateFloating, { bottom: SHEET_COLLAPSED_HEIGHT + 16 }]}>
-            <TouchableOpacity
-              style={[styles.locateBtn, { backgroundColor: colors.mapSearchBg }]}
-              onPress={centerOnUser}
-              disabled={locating}
-            >
-              {locating
-                ? <ActivityIndicator size="small" color="#E8611A" />
-                : <Ionicons name="locate" size={20} color="#E8611A" />
-              }
-            </TouchableOpacity>
+            {locateButton}
           </View>
 
           <RouteSheet
-            title={currentRouteData?.name ?? routePlaces[0]?.name ?? t('new_route')}
+            ref={sheetRef}
+            title={currentRouteData?.name ?? t('new_route')}
             places={routePlaces}
             onEdit={openRouteEditor}
             onClear={clearRoute}
-            onOpenExternal={openInExternalApp}
+            onOpenExternal={openRouteInExternalApp}
+            onStopPress={openPlace}
           />
         </>
       ) : (
         <View style={styles.bottomRow} pointerEvents="box-none">
           <View style={styles.rightBtns}>
-            <TouchableOpacity
-              style={[styles.locateBtn, { backgroundColor: colors.mapSearchBg }]}
-              onPress={centerOnUser}
-              disabled={locating}
-            >
-              {locating
-                ? <ActivityIndicator size="small" color="#E8611A" />
-                : <Ionicons name="locate" size={20} color="#E8611A" />
-              }
-            </TouchableOpacity>
-            {!selectedPlace && (
+            {locateButton}
+            {!selectedPlace && !destination && (
               <TouchableOpacity style={styles.newRouteBtn} onPress={openRouteEditor}>
                 <Ionicons name="add" size={18} color="#fff" />
-                <Text style={styles.newRouteBtnText}>{t('new_route')}</Text>
+                <FitText style={styles.newRouteBtnText}>{t('new_route')}</FitText>
               </TouchableOpacity>
             )}
           </View>
 
-          {selectedPlace && (
+          {destination ? (
+            <DestinationCard
+              place={destination}
+              info={destinationInfo}
+              fromCenter={!userLocationRef.current}
+              onClose={clearRoute}
+              onDetails={() => openPlace(destination)}
+              onOpenMaps={openDestinationInMaps}
+            />
+          ) : selectedPlace && (
             <PlacePreviewCard
               place={selectedPlace}
+              userLoc={userLoc}
               onClose={() => setSelectedPlace(null)}
-              onDetails={() => navigation.navigate('PlaceDetail', { place: selectedPlace })}
+              onDetails={() => openPlace(selectedPlace)}
               onDirections={() => routeToDestination(selectedPlace)}
             />
           )}
@@ -438,14 +650,26 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
   },
-  loadingOverlay: {
-    position: 'absolute',
-    top: 70,
-    alignSelf: 'center',
-    borderRadius: 20,
-    padding: 8,
-    elevation: 4,
+
+  chips: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, gap: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    borderRadius: 18, paddingVertical: 7, paddingHorizontal: 13,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12, shadowRadius: 3, elevation: 3,
   },
+  chipText: { fontSize: 13, fontWeight: '600' },
+
+  topCenter: { alignItems: 'center', marginTop: 8 },
+  loadingPill: { borderRadius: 20, padding: 8, elevation: 4 },
+  areaBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 20, paddingVertical: 9, paddingHorizontal: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15, shadowRadius: 4, elevation: 4,
+  },
+  areaBtnText: { color: '#E8611A', fontSize: 13.5, fontWeight: '600' },
+
   bottomRow: {
     position: 'absolute', bottom: 24, left: 16, right: 16,
     gap: 12,
@@ -460,7 +684,6 @@ const styles = StyleSheet.create({
   },
   previewTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   previewPhoto: { width: 72, height: 72, borderRadius: 12 },
-  previewPhotoEmpty: { alignItems: 'center', justifyContent: 'center' },
   previewInfo: { flex: 1, paddingTop: 2 },
   previewName: { fontSize: 16, fontWeight: '700' },
   previewStatus: { fontSize: 13, fontWeight: '600', marginTop: 3 },
@@ -468,12 +691,23 @@ const styles = StyleSheet.create({
   previewClose: { padding: 2 },
   previewBtns: { flexDirection: 'row', gap: 10, marginTop: 12 },
   previewBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 6, borderRadius: 22, paddingVertical: 11,
+    flex: 1, justifyContent: 'center',
+    borderRadius: 22, paddingVertical: 11, paddingHorizontal: 8,
   },
   previewBtnOutline: { borderWidth: 1 },
   previewBtnPrimary: { backgroundColor: '#E8611A' },
-  previewBtnText: { fontSize: 14, fontWeight: '600' },
+  previewBtnText: { textAlign: 'center', fontSize: 13, fontWeight: '600' },
+
+  destPhoto: { width: 52, height: 52, borderRadius: 12 },
+  destStats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: 6, marginTop: 12 },
+  destDistance: { textAlign: 'left', fontSize: 18, fontWeight: '700', marginRight: 14 },
+  // Cada tiempo ocupa una parte fija del ancho libre en vez de ajustarse a su
+  // texto: en algunos Android el texto se mide de menos y se cortaba ("10 mi")
+  destStat: { flex: 1, minWidth: 100, flexDirection: 'row', alignItems: 'center' },
+  destStatText: { flex: 1, fontSize: 14, marginLeft: 4 },
+  destNote: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
+  destNoteText: { fontSize: 12, flex: 1 },
+
   locateFloating: { position: 'absolute', right: 20 },
   locateBtn: {
     width: 44, height: 44, borderRadius: 22,

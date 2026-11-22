@@ -1,20 +1,24 @@
 import { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, TextInput, FlatList, Image,
+  View, TextInput, FlatList,
   TouchableOpacity, StyleSheet, ActivityIndicator,
-  Keyboard, PanResponder, ScrollView, Modal, Pressable,
+  Keyboard, PanResponder, ScrollView, Modal, Pressable, ToastAndroid,
 } from 'react-native';
+import Text, { FitText, IconLabel } from '../components/AppText';
 import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import PlacePhoto from '../components/PlacePhoto';
 import { usePlaceSearch } from '../search';
-import { getPhoto } from '../place';
+import { upsertUserRoute } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
 const ITEM_HEIGHT = 64;
-const USER_ROUTES_KEY = '@user_routes';
+// Tiempo que queda disponible "Deshacer" tras quitar un lugar
+const UNDO_TIMEOUT_MS = 4000;
+
+const placeIds = (places) => places.map((p) => p.id).join(',');
 
 function DeleteBackground() {
   return (
@@ -111,6 +115,50 @@ export default function RouteEditorScreen({ route, navigation }) {
   const [dropIdx, setDropIdx] = useState(null);
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [routeName, setRouteName] = useState(existingRouteName);
+  // Último lugar quitado, para poder deshacerlo: { place, index }
+  const [removed, setRemoved] = useState(null);
+  // Salida pendiente de confirmar porque hay cambios sin guardar
+  const [pendingLeave, setPendingLeave] = useState(null);
+
+  // Hay cambios si la lista de paradas ya no es la que se recibió al abrir
+  const initialIdsRef = useRef(placeIds(routePlaces));
+  const dirty = placeIds(routePlaces) !== initialIdsRef.current;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  // Guardar y "Ver en mapa" salen a propósito: no se pide confirmación
+  const leavingRef = useRef(false);
+
+  useEffect(() => navigation.addListener('beforeRemove', (e) => {
+    if (leavingRef.current || !dirtyRef.current) return;
+    e.preventDefault();
+    Keyboard.dismiss();
+    setPendingLeave(e.data.action);
+  }), [navigation]);
+
+  const discardAndLeave = () => {
+    const action = pendingLeave;
+    setPendingLeave(null);
+    leavingRef.current = true;
+    navigation.dispatch(action);
+  };
+
+  useEffect(() => {
+    if (!removed) return undefined;
+    const timer = setTimeout(() => setRemoved(null), UNDO_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [removed]);
+
+  const undoRemove = () => {
+    if (!removed) return;
+    const { place, index } = removed;
+    setRoutePlaces((prev) => {
+      if (prev.some((p) => p.id === place.id)) return prev;
+      const next = [...prev];
+      next.splice(Math.min(index, next.length), 0, place);
+      return next;
+    });
+    setRemoved(null);
+  };
 
   const routeRef = useRef(routePlaces);
   useEffect(() => { routeRef.current = routePlaces; }, [routePlaces]);
@@ -146,6 +194,9 @@ export default function RouteEditorScreen({ route, navigation }) {
       setDropIdx(null);
     },
     delete: (itemId) => {
+      const index = routeRef.current.findIndex((p) => p.id === itemId);
+      if (index === -1) return;
+      setRemoved({ place: routeRef.current[index], index });
       setRoutePlaces((prev) => prev.filter((p) => p.id !== itemId));
     },
   });
@@ -182,24 +233,18 @@ export default function RouteEditorScreen({ route, navigation }) {
     const name = routeName.trim();
     if (!name) return;
 
-    const routeToSave = {
-      id: existingRouteId ?? Date.now(),
-      name,
-      places: routePlaces,
-      created_at: new Date().toISOString(),
-    };
+    let saved;
     try {
-      const stored = await AsyncStorage.getItem(USER_ROUTES_KEY);
-      const existing = stored ? JSON.parse(stored) : [];
-      const idx = existingRouteId != null ? existing.findIndex((r) => r.id === existingRouteId) : -1;
-      const updated = idx !== -1
-        ? existing.map((r, i) => (i === idx ? routeToSave : r))
-        : [...existing, routeToSave];
-      await AsyncStorage.setItem(USER_ROUTES_KEY, JSON.stringify(updated));
-    } catch {}
+      saved = await upsertUserRoute({ id: existingRouteId ?? undefined, name, places: routePlaces });
+    } catch {
+      ToastAndroid.show(t('save_error'), ToastAndroid.SHORT);
+      return;
+    }
     setSaveModalVisible(false);
+    ToastAndroid.show(t('route_saved'), ToastAndroid.SHORT);
+    leavingRef.current = true;
     // El mapa (debajo en el stack) pasa a mostrar la versión recién guardada
-    navigation.navigate('Map', { routeData: { ...routeToSave, is_preset: false } });
+    navigation.popTo('Map', { routeData: saved });
   };
 
   // Muestra la ruta en el mapa sin guardarla
@@ -210,7 +255,8 @@ export default function RouteEditorScreen({ route, navigation }) {
     const routeData = existingRouteId != null
       ? { id: existingRouteId, name: existingRouteName, places: routePlaces, is_preset: false }
       : { id: Date.now(), name: t('new_route'), places: routePlaces, is_preset: false, is_draft: true };
-    navigation.navigate('Map', { routeData });
+    leavingRef.current = true;
+    navigation.popTo('Map', { routeData });
   };
 
   return (
@@ -225,7 +271,7 @@ export default function RouteEditorScreen({ route, navigation }) {
           {existingRouteId != null ? t('edit_route') : t('new_route')}
         </Text>
         <TouchableOpacity onPress={saveRoute} style={styles.headerBtnRight} disabled={!hasPlaces}>
-          <Text numberOfLines={1} style={[styles.saveText, !hasPlaces && { opacity: 0.3 }]}>{t('save')}</Text>
+          <FitText numberOfLines={1} style={[styles.saveText, !hasPlaces && { opacity: 0.3 }]}>{t('save')}</FitText>
         </TouchableOpacity>
       </View>
 
@@ -269,7 +315,6 @@ export default function RouteEditorScreen({ route, navigation }) {
                 ) : null
               }
               renderItem={({ item }) => {
-                const photo = getPhoto(item);
                 const already = routePlaces.some((p) => p.id === item.id);
                 return (
                   <TouchableOpacity
@@ -278,10 +323,7 @@ export default function RouteEditorScreen({ route, navigation }) {
                     activeOpacity={already ? 1 : 0.7}
                     disabled={already}
                   >
-                    {photo
-                      ? <Image source={{ uri: photo }} style={styles.resultPhoto} />
-                      : <View style={[styles.resultPhoto, { backgroundColor: colors.photoPlaceholder }]} />
-                    }
+                    <PlacePhoto item={item} style={styles.resultPhoto} iconSize={20} />
                     <View style={styles.resultInfo}>
                       <Text style={[styles.resultName, { color: already ? colors.textMuted : colors.text }]} numberOfLines={1}>
                         {item.name}
@@ -315,15 +357,21 @@ export default function RouteEditorScreen({ route, navigation }) {
               <Text style={[styles.emptyText, { color: colors.textMuted, marginTop: 12 }]}>{t('route_empty')}</Text>
             </>
           ) : (
-            displayItems.map((item, index) => (
-              <RouteItem
-                key={item.id}
-                item={item}
-                displayIndex={index}
-                isDragging={item.id === draggingId}
-                callbacks={callbacks}
-              />
-            ))
+            <>
+              <View style={styles.helpRow}>
+                <Ionicons name="hand-left-outline" size={15} color={colors.textMuted} />
+                <Text style={[styles.helpText, { color: colors.textMuted }]}>{t('editor_help')}</Text>
+              </View>
+              {displayItems.map((item, index) => (
+                <RouteItem
+                  key={item.id}
+                  item={item}
+                  displayIndex={index}
+                  isDragging={item.id === draggingId}
+                  callbacks={callbacks}
+                />
+              ))}
+            </>
           )}
         </ScrollView>
       )}
@@ -332,11 +380,47 @@ export default function RouteEditorScreen({ route, navigation }) {
       {hasPlaces && !isSearching && (
         <View style={[styles.viewMapBar, { borderTopColor: colors.border, backgroundColor: colors.bg }]}>
           <TouchableOpacity style={styles.viewMapBtn} onPress={viewOnMap}>
-            <Ionicons name="map-outline" size={18} color="#fff" />
-            <Text style={styles.viewMapBtnText}>{t('view_on_map')}</Text>
+            <IconLabel icon="map-outline" iconSize={18} style={styles.viewMapBtnText}>{t('view_on_map')}</IconLabel>
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Aviso con "Deshacer" tras quitar un lugar */}
+      {removed && (
+        <View style={[styles.snackbar, { bottom: hasPlaces && !isSearching ? 84 : 16 }]}>
+          <Text style={styles.snackbarText} numberOfLines={1}>
+            {t('place_removed', { name: removed.place.name })}
+          </Text>
+          <TouchableOpacity onPress={undoRemove} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <FitText style={styles.snackbarAction}>{t('undo')}</FitText>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Confirmación al salir con cambios sin guardar */}
+      <Modal
+        visible={pendingLeave !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingLeave(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setPendingLeave(null)}>
+          <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
+            <Text style={[styles.modalTitle, { color: colors.text, borderBottomColor: colors.border }]}>
+              {t('discard_changes_title')}
+            </Text>
+            <Text style={[styles.modalMsg, { color: colors.textSub }]}>{t('discard_changes_msg')}</Text>
+            <View style={[styles.modalBtns, { borderTopColor: colors.border }]}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setPendingLeave(null)}>
+                <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('keep_editing')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalConfirmBtn} onPress={discardAndLeave}>
+                <Text style={[styles.modalConfirmText, { color: '#E8344E' }]}>{t('discard')}</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Modal de guardado */}
       <Modal
@@ -428,8 +512,24 @@ const styles = StyleSheet.create({
   routeName: { fontSize: 15, fontWeight: '500' },
   routeAddr: { fontSize: 12, marginTop: 2 },
 
+  helpRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 16, paddingTop: 2, paddingBottom: 8,
+  },
+  helpText: { flex: 1, fontSize: 12.5 },
+
+  snackbar: {
+    position: 'absolute', left: 16, right: 16,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#323232', borderRadius: 10,
+    paddingVertical: 12, paddingHorizontal: 16,
+    elevation: 6,
+  },
+  snackbarText: { flex: 1, color: '#fff', fontSize: 14 },
+  snackbarAction: { color: '#FF9A5C', fontSize: 14, fontWeight: '700' },
+
   emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  emptyText: { fontSize: 14, textAlign: 'center', paddingHorizontal: 32 },
+  emptyText: { alignSelf: 'stretch', textAlign: 'center', fontSize: 14, paddingHorizontal: 32 },
 
   // Barra inferior "Ver en mapa"
   viewMapBar: {
@@ -438,13 +538,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   viewMapBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#333',
     borderRadius: 28,
     paddingVertical: 14,
-    gap: 8,
+    paddingHorizontal: 12,
   },
   viewMapBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
@@ -468,6 +565,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  modalMsg: {
+    fontSize: 14,
+    lineHeight: 19,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
   modalInput: {
     marginHorizontal: 20,
     marginVertical: 16,
@@ -483,14 +586,16 @@ const styles = StyleSheet.create({
   },
   modalCancelBtn: {
     flex: 1,
-    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
     paddingVertical: 14,
   },
-  modalCancelText: { fontSize: 15 },
+  modalCancelText: { textAlign: 'center', fontSize: 15 },
   modalConfirmBtn: {
     flex: 1,
-    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
     paddingVertical: 14,
   },
-  modalConfirmText: { fontSize: 15, fontWeight: '600', color: '#E8611A' },
+  modalConfirmText: { textAlign: 'center', fontSize: 15, fontWeight: '600', color: '#E8611A' },
 });

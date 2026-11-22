@@ -1,8 +1,9 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
+  View, ScrollView, TouchableOpacity,
   StyleSheet, Animated, PanResponder, useWindowDimensions,
 } from 'react-native';
+import Text, { IconLabel } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
@@ -18,9 +19,14 @@ const FLING_VELOCITY = 0.5;
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
-function StopRow({ place, index, isLast, colors }) {
+function StopRow({ place, index, isLast, colors, onPress }) {
   return (
-    <View style={[styles.stopRow, !isLast && styles.stopRowGap]}>
+    <TouchableOpacity
+      style={[styles.stopRow, !isLast && styles.stopRowGap]}
+      onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={0.6}
+    >
       <View style={styles.stopRail}>
         <View style={styles.stopBadge}>
           <Text style={styles.stopBadgeText}>{index + 1}</Text>
@@ -41,14 +47,21 @@ function StopRow({ place, index, isLast, colors }) {
         )}
       </View>
 
-      <View style={styles.stopIcon}>
-        <Ionicons name="list-outline" size={18} color={colors.chevron} />
-      </View>
-    </View>
+      {onPress && (
+        <View style={styles.stopIcon}>
+          <Ionicons name="chevron-forward" size={18} color={colors.chevron} />
+        </View>
+      )}
+    </TouchableOpacity>
   );
 }
 
-export default function RouteSheet({ title, places, onEdit, onClear, onOpenExternal }) {
+// Panel inferior con las paradas de la ruta mostrada en el mapa. Por ref expone
+// isExpanded() y collapse(), para que el botón Atrás lo pliegue antes de salir.
+const RouteSheet = forwardRef(function RouteSheet(
+  { title, places, onEdit, onClear, onOpenExternal, onStopPress },
+  ref,
+) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
@@ -70,6 +83,11 @@ export default function RouteSheet({ title, places, onEdit, onClear, onOpenExter
       speed: 14,
     }).start();
   };
+
+  useImperativeHandle(ref, () => ({
+    isExpanded: () => restingY.current < collapsedY,
+    collapse: () => snapTo(collapsedY),
+  }));
 
   const panResponder = useMemo(
     () => PanResponder.create({
@@ -123,12 +141,12 @@ export default function RouteSheet({ title, places, onEdit, onClear, onOpenExter
             index={i}
             isLast={i === places.length - 1}
             colors={colors}
+            onPress={onStopPress ? () => onStopPress(place) : undefined}
           />
         ))}
 
         <TouchableOpacity style={[styles.btn, styles.btnPrimary]} onPress={onEdit} activeOpacity={0.85}>
-          <Ionicons name="pencil" size={16} color="#fff" />
-          <Text style={styles.btnPrimaryText}>{t('edit_route')}</Text>
+          <IconLabel icon="pencil" style={styles.btnPrimaryText}>{t('edit_route')}</IconLabel>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -136,18 +154,20 @@ export default function RouteSheet({ title, places, onEdit, onClear, onOpenExter
           onPress={onClear}
           activeOpacity={0.85}
         >
-          <Ionicons name="close" size={17} color={colors.text} />
-          <Text style={[styles.btnOutlineText, { color: colors.text }]}>{t('clear_route')}</Text>
+          <IconLabel icon="close" iconSize={17} style={[styles.btnOutlineText, { color: colors.text }]}>
+            {t('clear_route')}
+          </IconLabel>
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.btn, styles.btnDark]} onPress={onOpenExternal} activeOpacity={0.85}>
-          <Ionicons name="open-outline" size={16} color="#fff" />
-          <Text style={styles.btnPrimaryText}>{t('open_in')}</Text>
+          <IconLabel icon="open-outline" style={styles.btnPrimaryText}>{t('open_in')}</IconLabel>
         </TouchableOpacity>
       </ScrollView>
     </Animated.View>
   );
-}
+});
+
+export default RouteSheet;
 
 const styles = StyleSheet.create({
   sheet: {
@@ -187,7 +207,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8611A',
     alignItems: 'center', justifyContent: 'center',
   },
-  stopBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  stopBadgeText: { alignSelf: 'stretch', textAlign: 'center', color: '#fff', fontSize: 12, fontWeight: '700' },
   connector: {
     flex: 1,
     minHeight: 14,
@@ -203,12 +223,10 @@ const styles = StyleSheet.create({
   stopIcon: { paddingTop: 4, paddingLeft: 8 },
 
   btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 26,
     paddingVertical: 14,
-    gap: 8,
+    paddingHorizontal: 12,
     marginTop: 10,
   },
   btnPrimary: { backgroundColor: '#E8611A', marginTop: 6 },

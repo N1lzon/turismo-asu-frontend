@@ -1,10 +1,13 @@
 import {
-  View, Text, Image, ScrollView, TouchableOpacity, StyleSheet,
+  View, ScrollView, TouchableOpacity, StyleSheet,
 } from 'react-native';
+import Text, { IconLabel } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import LeafletMap from '../components/LeafletMap';
-import { getPhoto, formatEventDate, formatEventTime } from '../place';
+import PlacePhoto from '../components/PlacePhoto';
+import { goToMap } from '../userRoutes';
+import { formatEventDate, formatEventTime } from '../place';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
@@ -22,7 +25,6 @@ export default function EventDetailScreen({ route, navigation }) {
   const { t, language } = useTranslation();
   const { colors, isDark } = useTheme();
 
-  const photo = getPhoto(event);
   const time = formatEventTime(event, t);
   const hasLocation = event.lat != null && event.lng != null;
 
@@ -42,10 +44,7 @@ export default function EventDetailScreen({ route, navigation }) {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {photo
-          ? <Image source={{ uri: photo }} style={styles.photo} />
-          : <View style={[styles.photo, { backgroundColor: colors.photoPlaceholder }]} />
-        }
+        <PlacePhoto item={event} style={styles.photo} iconSize={56} icon="calendar" color="#E8611A" />
 
         <View style={styles.details}>
           <Text style={[styles.name, { color: colors.text }]}>{event.name}</Text>
@@ -84,11 +83,10 @@ export default function EventDetailScreen({ route, navigation }) {
         <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.bg }]}>
           <TouchableOpacity
             style={styles.dirBtn}
-            onPress={() => navigation.navigate('Mapa', { screen: 'Map', params: { destination: event } })}
+            onPress={() => goToMap(navigation, { destination: event })}
             activeOpacity={0.85}
           >
-            <Ionicons name="navigate" size={17} color="#fff" />
-            <Text style={styles.dirBtnText}>{t('directions')}</Text>
+            <IconLabel icon="navigate" iconSize={17} style={styles.dirBtnText}>{t('directions')}</IconLabel>
           </TouchableOpacity>
         </View>
       )}
@@ -135,13 +133,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   dirBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#E8611A',
     borderRadius: 28,
     paddingVertical: 15,
-    gap: 8,
+    paddingHorizontal: 12,
   },
   dirBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

@@ -1,4 +1,5 @@
 import { NavigationContainer } from '@react-navigation/native';
+import { StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -6,12 +7,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import Text, { FitText } from './components/AppText';
 import { LanguageProvider, useTranslation } from './i18n';
 import { ThemeProvider, useTheme } from './theme';
 import { LocationProvider } from './location';
 import HomeScreen from './screens/HomeScreen';
 import MapScreen from './screens/MapScreen';
-import MapSearchScreen from './screens/MapSearchScreen';
 import RouteEditorScreen from './screens/RouteEditorScreen';
 import OptionsScreen from './screens/OptionsScreen';
 import SearchScreen from './screens/SearchScreen';
@@ -44,11 +45,25 @@ function MapStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="Map" component={MapScreen} />
-      <Stack.Screen name="MapSearch" component={MapSearchScreen} options={{ animation: 'fade' }} />
-      <Stack.Screen name="RouteEditor" component={RouteEditorScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="MapSearch" component={SearchScreen} options={{ animation: 'fade' }} />
+      {/* editorKey distingue cada apertura: sin él, abrir el editor con otros
+          params reutilizaría una instancia que ya tiene su propio estado */}
+      <Stack.Screen
+        name="RouteEditor"
+        component={RouteEditorScreen}
+        options={{ animation: 'slide_from_bottom' }}
+        getId={({ params }) => (params?.editorKey != null ? String(params.editorKey) : undefined)}
+      />
       <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} options={{ animation: 'slide_from_right' }} />
     </Stack.Navigator>
   );
+}
+
+// La etiqueta de React Navigation se ajusta a su texto y Android la corta
+function TabLabel({ color, position, children }) {
+  return position === 'beside-icon'
+    ? <FitText numberOfLines={1} style={[styles.tabLabelBeside, { color }]}>{children}</FitText>
+    : <Text numberOfLines={1} style={[styles.tabLabel, { color }]}>{children}</Text>;
 }
 
 function AppTabs() {
@@ -77,7 +92,9 @@ function AppTabs() {
             paddingBottom: insets.bottom,
             backgroundColor: colors.tabBg,
           },
-          tabBarLabel: TAB_LABELS[route.name],
+          // TabLabel recibe el title como children
+          title: TAB_LABELS[route.name],
+          tabBarLabel: (props) => <TabLabel {...props} />,
           tabBarIcon: ({ focused, color, size }) => {
             const [filledIcon, outlineIcon] = TAB_ICONS[route.name];
             return <Ionicons name={focused ? filledIcon : outlineIcon} size={size} color={color} />;
@@ -109,3 +126,8 @@ export default function App() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  tabLabel: { alignSelf: 'stretch', textAlign: 'center', fontSize: 10, fontFamily: 'sans-serif-medium' },
+  tabLabelBeside: { marginStart: 5, fontSize: 13, fontFamily: 'sans-serif-medium' },
+});

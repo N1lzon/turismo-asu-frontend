@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import {
-  View, Text, Image, StyleSheet,
+  View, Image, StyleSheet,
   TouchableOpacity, Modal, Pressable, Linking, Alert,
 } from 'react-native';
+import Text, { FitText } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +17,11 @@ const DEVS = [
 ];
 
 const LOGO = require('../assets/logo.png');
+
+// Android puede medir el texto más angosto de lo que se dibuja y cortarlo. Por
+// eso las etiquetas ocupan todo el ancho disponible (ver estilos) en vez de
+// ajustarse a su contenido
+const SINGLE_LINE = { numberOfLines: 1 };
 
 // Misma clave que usan HomeScreen y RouteEditorScreen para las rutas del usuario
 const USER_ROUTES_KEY = '@user_routes';
@@ -71,7 +77,7 @@ return (
           <Image source={LOGO} style={styles.logo} />
         </View>
         <Text style={styles.appName}>Jahapa</Text>
-        <Text style={styles.version}>{t('version', { v: '1.0.0' })}</Text>
+        <Text style={styles.version} {...SINGLE_LINE}>{t('version', { v: '1.0.0' })}</Text>
       </View>
 
       <View style={styles.listCard}>
@@ -82,7 +88,7 @@ return (
             activeOpacity={item.onPress ? 0.6 : 1}
             onPress={item.onPress ?? undefined}
           >
-            <Text style={styles.itemText}>{item.label}</Text>
+            <Text style={styles.itemText} {...SINGLE_LINE}>{item.label}</Text>
             {item.onPress && (
               <Ionicons name="chevron-forward" size={16} color={colors.chevron} />
             )}
@@ -94,7 +100,7 @@ return (
       <Modal visible={clearModalVisible} transparent animationType="fade" onRequestClose={() => setClearModalVisible(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setClearModalVisible(false)}>
           <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle}>{t('clear_data_title')}</Text>
+            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('clear_data_title')}</Text>
             <View style={styles.modalItem}>
               <Text style={styles.clearMsg}>{t('clear_data_msg')}</Text>
             </View>
@@ -102,7 +108,7 @@ return (
               <Text style={styles.clearConfirmText}>{t('clear_data_confirm')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setClearModalVisible(false)}>
-              <Text style={styles.cancelText}>{t('cancel')}</Text>
+              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -112,7 +118,7 @@ return (
       <Modal visible={langModalVisible} transparent animationType="fade" onRequestClose={() => setLangModalVisible(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setLangModalVisible(false)}>
           <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle}>{t('select_language')}</Text>
+            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('select_language')}</Text>
             {LANGUAGES.map((lang) => {
               const selected = language === lang.code;
               return (
@@ -128,7 +134,7 @@ return (
               );
             })}
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setLangModalVisible(false)}>
-              <Text style={styles.cancelText}>{t('cancel')}</Text>
+              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -138,7 +144,7 @@ return (
       <Modal visible={themeModalVisible} transparent animationType="fade" onRequestClose={() => setThemeModalVisible(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setThemeModalVisible(false)}>
           <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle}>{t('select_theme')}</Text>
+            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('select_theme')}</Text>
             {THEMES.map((item) => {
               const selected = themeMode === item.mode;
               return (
@@ -157,7 +163,7 @@ return (
               );
             })}
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setThemeModalVisible(false)}>
-              <Text style={styles.cancelText}>{t('cancel')}</Text>
+              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -169,14 +175,14 @@ return (
           <Pressable style={styles.modalBox} onPress={() => {}}>
 
             {/* Título: nombre del repo */}
-            <Text style={styles.modalTitle}>turismo-asu-frontend</Text>
+            <Text style={styles.modalTitle} {...SINGLE_LINE}>turismo-asu-frontend</Text>
 
             {/* Descripción + badge */}
             <View style={styles.modalItem}>
               <View style={{ flex: 1, gap: 8 }}>
                 <Text style={styles.aboutDesc}>{t('about_description')}</Text>
                 <View style={styles.aboutBadge}>
-                  <Text style={styles.aboutBadgeText}>{t('about_stack')}</Text>
+                  <FitText style={styles.aboutBadgeText} {...SINGLE_LINE}>{t('about_stack')}</FitText>
                 </View>
               </View>
             </View>
@@ -206,13 +212,13 @@ return (
             >
               <View style={styles.rowLeft}>
                 <Ionicons name="logo-github" size={18} color="#E8611A" style={{ marginRight: 10 }} />
-                <Text style={[styles.modalItemText, { color: '#E8611A' }]}>{t('about_view_github')}</Text>
+                <Text style={[styles.modalItemText, { color: '#E8611A' }]} {...SINGLE_LINE}>{t('about_view_github')}</Text>
               </View>
               <Ionicons name="open-outline" size={16} color="#E8611A" />
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setAboutModalVisible(false)}>
-              <Text style={styles.cancelText}>{t('cancel')}</Text>
+              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
             </TouchableOpacity>
 
           </Pressable>
@@ -250,10 +256,14 @@ function getStyles(colors) {
       fontWeight: '500',
       color: colors.text,
       marginBottom: 2,
+      alignSelf: 'stretch',
+      textAlign: 'center',
     },
     version: {
       fontSize: 14,
       color: colors.textSub,
+      alignSelf: 'stretch',
+      textAlign: 'center',
     },
 
     // Lista principal
@@ -275,6 +285,7 @@ function getStyles(colors) {
       borderBottomColor: colors.borderMid,
     },
     itemText: {
+      flex: 1,
       fontSize: 16,
       color: colors.text,
     },
@@ -316,8 +327,11 @@ function getStyles(colors) {
     rowLeft: {
       flexDirection: 'row',
       alignItems: 'center',
+      flex: 1,
+      marginRight: 8,
     },
     modalItemText: {
+      flex: 1,
       fontSize: 16,
       color: colors.text,
     },
@@ -327,11 +341,11 @@ function getStyles(colors) {
     },
     cancelBtn: {
       paddingVertical: 14,
-      alignItems: 'center',
     },
     cancelText: {
       fontSize: 15,
       color: colors.textMuted,
+      textAlign: 'center',
     },
 
     // Borrar datos
@@ -342,6 +356,7 @@ function getStyles(colors) {
       flex: 1,
     },
     clearConfirmText: {
+      flex: 1,
       fontSize: 16,
       color: '#E8344E',
       fontWeight: '600',
@@ -362,6 +377,7 @@ function getStyles(colors) {
       paddingVertical: 3,
     },
     aboutBadgeText: {
+      flexShrink: 0,
       fontSize: 11,
       color: colors.textSub,
       fontWeight: '500',

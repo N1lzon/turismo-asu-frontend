@@ -16,23 +16,43 @@ SECCIÓN 1 — Bugs visibles en la demo
 [x] "Abrir en…" sin manejo de error
 [x] Eventos: fecha cruda, eventos pasados, sin descripción, tarjeta no tocable
 
-SECCIÓN 2 — Usabilidad de alto impacto
---------------------------------------
-[ ] Detalle de lugar completo: GET /places/{id} -> rating, llamar, web, compartir,
-    horario semanal, galería de fotos. ScrollView con hero + back flotante.
-    (desde la búsqueda hoy no hay horario porque /places/search no lo trae)
-[ ] Ruta a un solo destino: mostrar distancia + tiempo estimado (OSRM duration) y
-    "Abrir en Google Maps" como acción principal; ocultar "Editar ruta"
-[ ] Detalle de ruta: mostrar description y start_time, paradas tocables
-    (-> PlaceDetail), "Copiar a mis rutas" para predefinidas
-[ ] Ubicación: aviso "Ubicación desactivada · Activar" si se niega el permiso;
-    evitar spinner de hasta 8 s en el primer arranque
-[ ] Mapa: botón "Buscar en esta zona" (radio actual 500 m, no recarga al mover);
-    marcadores por categoría + chips de filtro
-[ ] Editor de rutas: ayuda "mantén y arrastra / desliza para borrar", deshacer al
-    borrar, confirmar al salir con cambios, toast al guardar
-[ ] Unificar SearchScreen y MapSearchScreen (una muestra dirección, la otra no;
-    SearchScreen intenta mostrar distancia que el endpoint no devuelve)
+SECCIÓN 2 — Usabilidad de alto impacto (revisada contra datos reales del backend)
+--------------------------------------------------------------------------------
+Datos reales (oct 2026): 1429 lugares; 15 con foto (1 %), 657 con dirección,
+133 con teléfono, 112 con web, 129 con horario, 0 con rating. 0 eventos.
+1 sola ruta predefinida ("adsad", sin descripción).
+
+[x] 2.1 Lugares sin foto (99 %): placeholder con ícono/color de la categoría en
+        tarjetas, búsqueda, mapa y detalle, en vez del bloque gris de 190 px
+[ ] 2.2 Horarios: los días ausentes en opening_hours significan "Cerrado"
+        (hoy 69 lugares no muestran nada esos días)
+[x] 2.3 Detalle de lugar completo: GET /places/{id} (desde búsqueda/mapa faltan
+        datos), Llamar, Sitio web (mostrar sólo el dominio), Compartir, horario
+        semanal con el día de hoy resaltado, chip de categoría, ScrollView,
+        "Agregar a una ruta". (Rating y galería descartados: no hay datos)
+[x] 2.4 "Cómo llegar" (un destino): distancia + tiempo estimado, "Abrir en
+        Google Maps" como acción principal; sin "Editar ruta"
+[x] 2.5 Detalle de ruta: description/start_time si existen, paradas tocables
+        (también en el panel del mapa), "Copiar a mis rutas" en predefinidas,
+        editar/borrar en rutas propias
+[x] 2.6 Ubicación: exponer el estado del permiso; aviso "Ubicación desactivada"
+        (hoy distancias y "Cómo llegar" se calculan desde el centro sin avisar)
+[x] 2.7 Mapa: "Buscar en esta zona" al mover el mapa; marcadores por categoría
+        con chips de filtro
+[x] 2.8 Botón Atrás de Android: cerrar tarjeta del marcador / plegar panel de
+        ruta antes de salir
+[x] 2.9 Editor de rutas: ayuda de gestos, deshacer al borrar, confirmar al salir
+        con cambios, toast al guardar
+[x] 2.10 Unificar SearchScreen y MapSearchScreen (dirección, sin distancia
+        inexistente, botón Cómo llegar)
+[ ] 2.11 Inicio: filtro "Abierto ahora"
+[x] 2.11b Inicio: nearby traía los 1429 lugares (~430 KB) de una vez -> radio
+        escalonado (3 / 10 / 50 km) con "Ver lugares hasta…" al final
+
+DATOS (backend/admin, no código) — importante para la demo
+[ ] Cargar eventos reales (hoy la pestaña Eventos está vacía)
+[ ] Reemplazar la ruta predefinida de prueba "adsad" por rutas reales con descripción
+[ ] Fotos al menos para los lugares de las rutas y los más conocidos
 
 SECCIÓN 3 — Pulido visual
 -------------------------

@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useRef, useEffect, useCallback, useMem
 import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LEAFLET_JS, LEAFLET_CSS } from '../assets/leafletBundle';
+import { getCategory } from '../category';
 
 function regionToZoom(region) {
   return Math.max(1, Math.min(18, Math.round(Math.log2(360 / region.latitudeDelta))));
@@ -29,7 +30,8 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
     ...markers
       .filter((m) => m.lat != null && m.lng != null)
       .map((m) => ({
-        id: String(m.id), lat: m.lat, lng: m.lng, color: '#E8611A',
+        id: String(m.id), lat: m.lat, lng: m.lng,
+        color: m.category ? getCategory(m.category).color : '#E8611A',
         ...(withPlacePopups ? { title: m.name, description: m.address } : {}),
       })),
     ...routeMarkers
@@ -38,11 +40,12 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
   ];
 }
 
-function buildHtml(isDark, lat, lng, zoom, interactive) {
-  const tileUrl = isDark
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+// Siempre los tiles de OpenStreetMap: el modo oscuro se logra invirtiendo sus
+// colores con CSS (los oscuros de CARTO ahora exigen API key). Así el tema se
+// cambia en caliente sin recargar el mapa.
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
+function buildHtml(isDark, lat, lng, zoom, interactive) {
   // En modo preview (tarjetas) el mapa es sólo una imagen: sin gestos, para que
   // el scroll de la lista y el tap de la tarjeta no se los coma el mapa
   const mapOpts = interactive
@@ -57,14 +60,17 @@ function buildHtml(isDark, lat, lng, zoom, interactive) {
 <style>${LEAFLET_CSS}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body,#map{width:100%;height:100%;overflow:hidden}
+#map{background:#f2efe9}
+body.dark #map{background:#1b1b1b}
+body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6)}
 </style>
 </head>
-<body>
+<body class="${isDark ? 'dark' : ''}">
 <div id="map"></div>
 <script>${LEAFLET_JS}</script>
 <script>
 var map=L.map('map',{zoomControl:false,attributionControl:false${mapOpts}});
-L.tileLayer('${tileUrl}',{maxZoom:19}).addTo(map);
+L.tileLayer('${TILE_URL}',{maxZoom:19}).addTo(map);
 map.setView([${lat},${lng}],${zoom});
 
 var markersMap={};
@@ -119,12 +125,31 @@ function handleMessage(e){
   } else if(d.type==='setUserLocation'){
     if(userLayer){userLayer.remove();}
     userLayer=L.circleMarker([d.lat,d.lng],{radius:8,fillColor:'#4285F4',fillOpacity:1,color:'#fff',weight:2.5}).addTo(map);
+  } else if(d.type==='setDark'){
+    document.body.classList.toggle('dark',!!d.dark);
+  } else if(d.type==='clearUserLocation'){
+    if(userLayer){userLayer.remove();userLayer=null;}
   } else if(d.type==='invalidateSize'){
     map.invalidateSize({animate:false});
   }
 }
 
 map.on('click',function(){postRN({type:'mapPress'});});
+
+// Sólo interesan los movimientos hechos por el usuario (arrastre o pellizco),
+// no los de animateToRegion/fitToCoordinates: se marca el toque y se avisa al
+// terminar el movimiento que le siga
+var userTouching=false,userMoved=false;
+var container=map.getContainer();
+container.addEventListener('touchstart',function(){userTouching=true;userMoved=false;},{passive:true});
+container.addEventListener('touchend',function(){userTouching=false;},{passive:true});
+map.on('movestart',function(){if(userTouching)userMoved=true;});
+map.on('moveend',function(){
+  if(!userMoved)return;
+  userMoved=false;
+  var c=map.getCenter();
+  postRN({type:'userMove',lat:c.lat,lng:c.lng,radius:Math.round(map.distance(c,map.getBounds().getNorthEast()))});
+});
 
 document.addEventListener('message',handleMessage);
 window.addEventListener('message',handleMessage);
@@ -137,7 +162,7 @@ map.whenReady(function(){postRN({type:'ready'});});
 const LeafletMap = forwardRef(function LeafletMap(
   {
     style, initialRegion, markers = [], routeMarkers = [], polylineCoords = [],
-    userLocation, isDark, onMarkerPress, onMapPress, interactive = true,
+    userLocation, isDark, onMarkerPress, onMapPress, onUserMove, interactive = true,
   },
   ref,
 ) {
@@ -153,6 +178,8 @@ const LeafletMap = forwardRef(function LeafletMap(
   const syncTimerRef = useRef(null);
   const onMarkerPressRef = useRef(onMarkerPress);
   const onMapPressRef = useRef(onMapPress);
+  const onUserMoveRef = useRef(onUserMove);
+  const isDarkRef = useRef(isDark);
 
   markersRef.current = markers;
   routeMarkersRef.current = routeMarkers;
@@ -160,6 +187,8 @@ const LeafletMap = forwardRef(function LeafletMap(
   userLocationPropRef.current = userLocation;
   onMarkerPressRef.current = onMarkerPress;
   onMapPressRef.current = onMapPress;
+  onUserMoveRef.current = onUserMove;
+  isDarkRef.current = isDark;
 
   const send = useCallback((msg) => {
     const js = `handleMessage({data:${JSON.stringify(JSON.stringify(msg))}});true;`;
@@ -172,6 +201,7 @@ const LeafletMap = forwardRef(function LeafletMap(
 
   // Re-send all current state to WebView (used to recover from lost messages)
   const syncAll = useCallback(() => {
+    send({ type: 'setDark', dark: !!isDarkRef.current });
     send({
       type: 'setMarkers',
       markers: buildMarkers(markersRef.current, routeMarkersRef.current, !onMarkerPressRef.current),
@@ -213,8 +243,15 @@ const LeafletMap = forwardRef(function LeafletMap(
   useEffect(() => {
     if (userLocation) {
       send({ type: 'setUserLocation', lat: userLocation.latitude, lng: userLocation.longitude });
+    } else {
+      send({ type: 'clearUserLocation' });
     }
   }, [userLocation, send]);
+
+  // El tema puede cambiar con la app abierta (ajuste del sistema o de Opciones)
+  useEffect(() => {
+    send({ type: 'setDark', dark: !!isDark });
+  }, [isDark, send]);
 
   const handleWebMessage = useCallback((e) => {
     try {
@@ -227,6 +264,8 @@ const LeafletMap = forwardRef(function LeafletMap(
         onMarkerPressRef.current?.(data.id);
       } else if (data.type === 'mapPress') {
         onMapPressRef.current?.();
+      } else if (data.type === 'userMove') {
+        onUserMoveRef.current?.({ latitude: data.lat, longitude: data.lng, radius: data.radius });
       }
     } catch {}
   }, []);

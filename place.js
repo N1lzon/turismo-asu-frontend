@@ -58,6 +58,20 @@ export function formatTodayHours(place, t) {
   return t('hours_range', { h: today });
 }
 
+// Horario de toda la semana, de lunes a domingo:
+// [{ dayIndex (0 = domingo), text (listo para mostrar o null), isToday }]
+export function getWeeklyHours(place, t) {
+  const today = new Date().getDay();
+  return [1, 2, 3, 4, 5, 6, 0].map((dayIndex) => {
+    const raw = hoursForDay(place, dayIndex);
+    let text = null;
+    if (raw === CLOSED) text = t('closed_status');
+    else if (raw === ALL_DAY) text = t('open_24h');
+    else if (raw) text = raw;
+    return { dayIndex, text, isToday: dayIndex === today };
+  });
+}
+
 export function getPhoto(item) {
   if (Array.isArray(item.photos) && item.photos.length > 0) return item.photos[0];
   if (typeof item.photo === 'string') return item.photo;

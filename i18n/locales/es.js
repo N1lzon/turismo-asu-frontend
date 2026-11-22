@@ -111,4 +111,55 @@ export default {
   tomorrow: 'Mañana',
   no_events: 'No hay eventos próximos.',
   description_title: 'Descripción',
+
+  // Ubicación
+  location_off_title: 'Ubicación desactivada',
+  location_off_msg: 'Las distancias se calculan desde el centro de Asunción.',
+  location_enable: 'Activar',
+  from_city_center: 'Calculado desde el centro de Asunción: activa la ubicación para ver tu recorrido.',
+
+  // Duraciones
+  duration_min: '{{m}} min',
+  duration_h: '{{h}} h',
+  duration_h_min: '{{h}} h {{m}} min',
+  calculating: 'Calculando…',
+  open_google_maps: 'Abrir en Google Maps',
+
+  // Detalle de lugar
+  call: 'Llamar',
+  website: 'Sitio web',
+  share: 'Compartir',
+  weekly_hours: 'Horario',
+  add_to_route: 'Agregar a una ruta',
+  added_to_route: 'Agregado a «{{name}}»',
+  already_in_route: 'Ya está en «{{name}}»',
+  save_error: 'No se pudo guardar. Inténtalo de nuevo.',
+  day_0: 'Domingo',
+  day_1: 'Lunes',
+  day_2: 'Martes',
+  day_3: 'Miércoles',
+  day_4: 'Jueves',
+  day_5: 'Viernes',
+  day_6: 'Sábado',
+
+  // Detalle de ruta
+  copy_to_my_routes: 'Copiar a mis rutas',
+  route_copied: 'Ruta copiada a «Mis rutas»',
+  route_copied_short: 'Copiada',
+  route_deleted: 'Ruta borrada',
+
+  // Editor de ruta
+  editor_help: 'Arrastra ☰ para reordenar · desliza a la derecha para quitar',
+  place_removed: 'Se quitó «{{name}}»',
+  undo: 'Deshacer',
+  route_saved: 'Ruta guardada',
+  discard_changes_title: 'Cambios sin guardar',
+  discard_changes_msg: 'Si sales ahora se perderán los cambios de esta ruta.',
+  discard: 'Descartar',
+  keep_editing: 'Seguir editando',
+
+  // Mapa e Inicio
+  search_this_area: 'Buscar en esta zona',
+  all_categories: 'Todos',
+  load_farther: 'Ver lugares hasta {{d}}',
 };

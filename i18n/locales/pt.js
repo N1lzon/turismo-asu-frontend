@@ -111,4 +111,55 @@ export default {
   tomorrow: 'Amanhã',
   no_events: 'Não há eventos próximos.',
   description_title: 'Descrição',
+
+  // Localização
+  location_off_title: 'Localização desativada',
+  location_off_msg: 'As distâncias são calculadas a partir do centro de Assunção.',
+  location_enable: 'Ativar',
+  from_city_center: 'Calculado a partir do centro de Assunção: ative a localização para ver seu trajeto.',
+
+  // Durações
+  duration_min: '{{m}} min',
+  duration_h: '{{h}} h',
+  duration_h_min: '{{h}} h {{m}} min',
+  calculating: 'Calculando…',
+  open_google_maps: 'Abrir no Google Maps',
+
+  // Detalhe do lugar
+  call: 'Ligar',
+  website: 'Site',
+  share: 'Compartilhar',
+  weekly_hours: 'Horário',
+  add_to_route: 'Adicionar a uma rota',
+  added_to_route: 'Adicionado a «{{name}}»',
+  already_in_route: 'Já está em «{{name}}»',
+  save_error: 'Não foi possível salvar. Tente novamente.',
+  day_0: 'Domingo',
+  day_1: 'Segunda-feira',
+  day_2: 'Terça-feira',
+  day_3: 'Quarta-feira',
+  day_4: 'Quinta-feira',
+  day_5: 'Sexta-feira',
+  day_6: 'Sábado',
+
+  // Detalhe da rota
+  copy_to_my_routes: 'Copiar para minhas rotas',
+  route_copied: 'Rota copiada para «Minhas rotas»',
+  route_copied_short: 'Copiada',
+  route_deleted: 'Rota excluída',
+
+  // Editor de rota
+  editor_help: 'Arraste ☰ para reordenar · deslize para a direita para remover',
+  place_removed: '«{{name}}» removido',
+  undo: 'Desfazer',
+  route_saved: 'Rota salva',
+  discard_changes_title: 'Alterações não salvas',
+  discard_changes_msg: 'Se sair agora, as alterações desta rota serão perdidas.',
+  discard: 'Descartar',
+  keep_editing: 'Continuar editando',
+
+  // Mapa e Início
+  search_this_area: 'Buscar nesta área',
+  all_categories: 'Todos',
+  load_farther: 'Ver lugares até {{d}}',
 };

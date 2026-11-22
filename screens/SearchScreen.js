@@ -1,20 +1,30 @@
 import { useRef, useEffect } from 'react';
 import {
-  View, Text, TextInput, FlatList, Image,
-  TouchableOpacity, StyleSheet, ActivityIndicator,
+  View, TextInput, FlatList,
+  TouchableOpacity, StyleSheet, ActivityIndicator, useWindowDimensions,
 } from 'react-native';
+import Text, { FitText } from '../components/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import PlacePhoto from '../components/PlacePhoto';
 import { usePlaceSearch } from '../search';
-import { getPhoto, formatDistance } from '../place';
+import { formatDistance } from '../place';
+import { haversineMeters } from '../osrm';
+import { getCategory } from '../category';
+import { useLocation } from '../location';
+import { goToMap } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
+// Búsqueda de lugares, la misma desde Inicio y desde el Mapa
 export default function SearchScreen({ navigation }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const { location, hasFix } = useLocation();
   const { query, setQuery, results: items, loading, searched, tooShort, clear } = usePlaceSearch();
   const inputRef = useRef(null);
+  // En pantallas angostas el botón va sin texto, o no entra el nombre del lugar
+  const compact = useWindowDimensions().width < 360;
 
   useEffect(() => {
     const timeout = setTimeout(() => inputRef.current?.focus(), 50);
@@ -22,23 +32,41 @@ export default function SearchScreen({ navigation }) {
   }, []);
 
   const renderItem = ({ item }) => {
-    const photo = getPhoto(item);
+    const category = getCategory(item.category);
+    const hasCoords = item.lat != null && item.lng != null;
+    // La búsqueda no trae distancia: se calcula, pero sólo con ubicación real
+    const distance = hasFix && hasCoords
+      ? formatDistance(haversineMeters(location.latitude, location.longitude, item.lat, item.lng), t)
+      : null;
+    const meta = [category.tKey && t(category.tKey), distance].filter(Boolean).join('  ·  ');
+
     return (
       <TouchableOpacity
         style={[styles.item, { borderBottomColor: colors.border }]}
         onPress={() => navigation.navigate('PlaceDetail', { place: item })}
         activeOpacity={0.75}
       >
-        {photo
-          ? <Image source={{ uri: photo }} style={styles.itemPhoto} />
-          : <View style={[styles.itemPhoto, { backgroundColor: colors.photoPlaceholder }]} />
-        }
+        <PlacePhoto item={item} style={styles.itemPhoto} iconSize={22} />
         <View style={styles.itemInfo}>
-          <Text style={[styles.itemName, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
-          {item.distance_meters != null && (
-            <Text style={[styles.itemDistance, { color: colors.textSub }]}>{formatDistance(item.distance_meters, t)}</Text>
+          <Text style={[styles.itemName, { color: colors.text }]} numberOfLines={2}>{item.name}</Text>
+          {meta ? (
+            <Text style={[styles.itemMeta, { color: colors.textSub }]} numberOfLines={2}>{meta}</Text>
+          ) : null}
+          {item.address && (
+            <Text style={[styles.itemMeta, { color: colors.textSub }]} numberOfLines={1}>{item.address}</Text>
           )}
         </View>
+        {hasCoords && (
+          <TouchableOpacity
+            style={styles.dirBtn}
+            accessibilityLabel={t('directions')}
+            onPress={() => goToMap(navigation, { destination: item })}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="navigate" size={13} color="#fff" />
+            {!compact && <FitText style={styles.dirBtnText}>{t('directions')}</FitText>}
+          </TouchableOpacity>
+        )}
       </TouchableOpacity>
     );
   };
@@ -105,11 +133,17 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 20 },
   item: {
     flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 10, borderBottomWidth: 1,
+    paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 8,
   },
-  itemPhoto: { width: 56, height: 56, borderRadius: 10, marginRight: 12 },
+  itemPhoto: { width: 52, height: 52, borderRadius: 10, flexShrink: 0 },
   itemInfo: { flex: 1 },
   itemName: { fontSize: 15, fontWeight: '500' },
-  itemDistance: { fontSize: 12, marginTop: 3 },
+  itemMeta: { fontSize: 12, marginTop: 2 },
+  dirBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#E8611A', borderRadius: 16,
+    paddingVertical: 7, paddingHorizontal: 8, gap: 2, flexShrink: 0,
+  },
+  dirBtnText: { color: '#fff', fontSize: 12, fontWeight: '500' },
   emptyText: { textAlign: 'center', marginTop: 60, fontSize: 14 },
 });

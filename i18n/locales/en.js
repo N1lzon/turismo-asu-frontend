@@ -111,4 +111,55 @@ export default {
   tomorrow: 'Tomorrow',
   no_events: 'No upcoming events.',
   description_title: 'About',
+
+  // Location
+  location_off_title: 'Location is off',
+  location_off_msg: 'Distances are measured from downtown Asunción.',
+  location_enable: 'Turn on',
+  from_city_center: 'Measured from downtown Asunción: turn on location to see your trip.',
+
+  // Durations
+  duration_min: '{{m}} min',
+  duration_h: '{{h}} h',
+  duration_h_min: '{{h}} h {{m}} min',
+  calculating: 'Calculating…',
+  open_google_maps: 'Open in Google Maps',
+
+  // Place detail
+  call: 'Call',
+  website: 'Website',
+  share: 'Share',
+  weekly_hours: 'Opening hours',
+  add_to_route: 'Add to a route',
+  added_to_route: 'Added to “{{name}}”',
+  already_in_route: 'Already in “{{name}}”',
+  save_error: 'Could not save. Please try again.',
+  day_0: 'Sunday',
+  day_1: 'Monday',
+  day_2: 'Tuesday',
+  day_3: 'Wednesday',
+  day_4: 'Thursday',
+  day_5: 'Friday',
+  day_6: 'Saturday',
+
+  // Route detail
+  copy_to_my_routes: 'Copy to my routes',
+  route_copied: 'Route copied to “My routes”',
+  route_copied_short: 'Copied',
+  route_deleted: 'Route deleted',
+
+  // Route editor
+  editor_help: 'Drag ☰ to reorder · swipe right to remove',
+  place_removed: 'Removed “{{name}}”',
+  undo: 'Undo',
+  route_saved: 'Route saved',
+  discard_changes_title: 'Unsaved changes',
+  discard_changes_msg: 'If you leave now, your changes to this route will be lost.',
+  discard: 'Discard',
+  keep_editing: 'Keep editing',
+
+  // Map and Home
+  search_this_area: 'Search this area',
+  all_categories: 'All',
+  load_farther: 'Show places up to {{d}}',
 };
