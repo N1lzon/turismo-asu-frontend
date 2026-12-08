@@ -45,6 +45,11 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
 // cambia en caliente sin recargar el mapa.
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
+// Fondo del mapa mientras cargan los tiles. El WebView también lo usa como
+// fondo propio: si no, en tema oscuro se ve blanco un instante al abrirse.
+const MAP_BG_LIGHT = '#f2efe9';
+const MAP_BG_DARK = '#1b1b1b';
+
 function buildHtml(isDark, lat, lng, zoom, interactive) {
   // En modo preview (tarjetas) el mapa es sólo una imagen: sin gestos, para que
   // el scroll de la lista y el tap de la tarjeta no se los coma el mapa
@@ -60,8 +65,8 @@ function buildHtml(isDark, lat, lng, zoom, interactive) {
 <style>${LEAFLET_CSS}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body,#map{width:100%;height:100%;overflow:hidden}
-#map{background:#f2efe9}
-body.dark #map{background:#1b1b1b}
+html,body,#map{background:${MAP_BG_LIGHT}}
+body.dark,body.dark #map{background:${MAP_BG_DARK}}
 body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6)}
 </style>
 </head>
@@ -279,7 +284,7 @@ const LeafletMap = forwardRef(function LeafletMap(
   return (
     <WebView
       ref={webRef}
-      style={[StyleSheet.absoluteFill, style]}
+      style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? MAP_BG_DARK : MAP_BG_LIGHT }, style]}
       source={{ html }}
       originWhitelist={['*']}
       javaScriptEnabled

@@ -1,5 +1,7 @@
-import { NavigationContainer } from '@react-navigation/native';
+import { useEffect, useMemo } from 'react';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { StyleSheet } from 'react-native';
+import * as SystemUI from 'expo-system-ui';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -30,8 +32,9 @@ const TAB_ICONS = {
 };
 
 function HomeStack() {
+  const { colors } = useTheme();
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Search" component={SearchScreen} options={{ animation: 'fade' }} />
       <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} options={{ animation: 'slide_from_right' }} />
@@ -42,8 +45,9 @@ function HomeStack() {
 }
 
 function MapStack() {
+  const { colors } = useTheme();
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="Map" component={MapScreen} />
       <Stack.Screen name="MapSearch" component={SearchScreen} options={{ animation: 'fade' }} />
       {/* editorKey distingue cada apertura: sin él, abrir el editor con otros
@@ -109,6 +113,34 @@ function AppTabs() {
   );
 }
 
+// Sin esto, durante las transiciones entre pantallas se ve por un instante el
+// fondo blanco por defecto (de React Navigation y de la ventana de Android)
+// aunque el tema oscuro esté activo
+function ThemedNavigation({ children }) {
+  const { colors, isDark } = useTheme();
+
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: '#E8611A',
+        background: colors.bg,
+        card: colors.tabBg,
+        border: colors.tabBorder,
+        text: colors.text,
+      },
+    };
+  }, [isDark, colors]);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
+  }, [colors.bg]);
+
+  return <NavigationContainer theme={navTheme}>{children}</NavigationContainer>;
+}
+
 export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -116,9 +148,9 @@ export default function App() {
         <LanguageProvider>
           <ThemeProvider>
             <LocationProvider>
-              <NavigationContainer>
+              <ThemedNavigation>
                 <AppTabs />
-              </NavigationContainer>
+              </ThemedNavigation>
             </LocationProvider>
           </ThemeProvider>
         </LanguageProvider>

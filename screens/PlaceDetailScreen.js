@@ -13,7 +13,7 @@ import { haversineMeters } from '../osrm';
 import { formatDomain, toAbsoluteUrl } from '../format';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
-import { isOpen, formatTodayHours, formatDistance, getWeeklyHours } from '../place';
+import { isOpen, formatTodayHours, formatDistance, getWeeklyHours, isAlwaysOpen } from '../place';
 import { loadUserRoutes, addPlaceToUserRoute, goToMap, goToRouteEditor } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
@@ -122,6 +122,8 @@ export default function PlaceDetailScreen({ route, navigation }) {
   const distance = formatDistance(distanceMeters, t);
 
   const weekly = place.opening_hours ? getWeeklyHours(place, t) : null;
+  // Si abre 24 horas todos los días no tiene sentido listar los siete
+  const alwaysOpen = weekly != null && isAlwaysOpen(place);
   const website = toAbsoluteUrl(place.website);
   const phone = place.phone?.replace(/[^\d+]/g, '');
 
@@ -228,7 +230,9 @@ export default function PlaceDetailScreen({ route, navigation }) {
           {weekly && (
             <View style={[styles.section, { borderTopColor: colors.border }]}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('weekly_hours')}</Text>
-              {weekly.map(({ dayIndex, text, isToday }) => (
+              {alwaysOpen ? (
+                <Text style={[styles.hoursAlways, { color: colors.textSub }]}>{t('open_24_7')}</Text>
+              ) : weekly.map(({ dayIndex, text, isToday }) => (
                 <View key={dayIndex} style={styles.hoursRow}>
                   <Text style={[
                     styles.hoursDay,
@@ -263,7 +267,12 @@ export default function PlaceDetailScreen({ route, navigation }) {
         </View>
 
         {hasMap ? (
-          <View style={styles.mapContainer}>
+          // El mapa no es interactivo: tocarlo abre el lugar en la pantalla de mapa
+          <TouchableOpacity
+            style={styles.mapContainer}
+            activeOpacity={0.85}
+            onPress={() => goToMap(navigation, { focus: place })}
+          >
             <LeafletMap
               style={StyleSheet.absoluteFill}
               initialRegion={{
@@ -274,7 +283,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
               isDark={isDark}
               interactive={false}
             />
-          </View>
+          </TouchableOpacity>
         ) : (
           <View style={[styles.mapContainer, styles.noMap, { backgroundColor: colors.noMapBg }]}>
             <Ionicons name="map-outline" size={28} color={colors.noMapText} />
@@ -346,6 +355,7 @@ const styles = StyleSheet.create({
   hoursDay: { flex: 1, fontSize: 14.5 },
   hoursText: { flex: 1.3, textAlign: 'right', fontSize: 14.5 },
   hoursToday: { fontWeight: '700' },
+  hoursAlways: { fontSize: 14.5, marginTop: -4 },
 
   addBtn: {
     borderWidth: 1, borderRadius: 26, paddingVertical: 13, paddingHorizontal: 12, marginTop: 22,

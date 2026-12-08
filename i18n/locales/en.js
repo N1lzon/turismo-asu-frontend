@@ -89,6 +89,7 @@ export default {
 
   // Hours
   open_24h: 'Open 24 hours',
+  open_24_7: 'Open 24 hours, every day',
   hours_range: '{{h}}',
 
   // Errors

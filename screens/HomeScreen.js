@@ -2,21 +2,21 @@ import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import {
   View, FlatList, Modal, Pressable,
   TouchableOpacity, StyleSheet, ActivityIndicator,
-  useWindowDimensions, RefreshControl, ToastAndroid,
+  useWindowDimensions, RefreshControl,
 } from 'react-native';
-import Text, { FitText, IconLabel } from '../components/AppText';
+import Text, { FitText } from '../components/AppText';
 import { useLocation } from '../location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import LeafletMap, { boundsRegion } from '../components/LeafletMap';
 import PlacePhoto from '../components/PlacePhoto';
 import LocationNotice from '../components/LocationNotice';
 import { BASE_URL, apiFetch } from '../config';
 import { formatKm } from '../format';
 import {
-  getPhoto, isOpen, formatTodayHours, formatDistance,
-  isUpcomingEvent, formatEventDate, formatEventTime,
+  getPhoto, isOpen, formatCardHours, formatDistance,
 } from '../place';
 import {
   loadUserRoutes as readUserRoutes, deleteUserRoute as removeUserRoute, withGeometry, goToMap, goToRouteEditor,
@@ -24,12 +24,9 @@ import {
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
-// Radios (en metros) con los que se piden los lugares cercanos. Se arranca por
-// el primero; si trae pocos se pasa al siguiente, y al final de la lista el
-// usuario puede pedir "más lejos". Pedir todo de una vez (50 km) bajaba los
-// ~1400 lugares, unos 430 KB, para mostrar sólo los primeros.
-const NEARBY_RADII = [3000, 10000, 50000];
-const MIN_NEARBY_RESULTS = 15;
+// Las pestañas de lugares sólo muestran lo que está a esta distancia (en
+// metros) de la ubicación del usuario
+const NEARBY_RADIUS = 3000;
 
 // Todas las tarjetas de la lista miden lo mismo: la foto/mapa fija más un cuerpo
 // con alto mínimo. El mínimo tiene aire de sobra sobre las 4 líneas del caso más
@@ -40,6 +37,22 @@ const CARD_BODY_MIN_HEIGHT = 96;
 const CARD_HEIGHT = CARD_IMAGE_HEIGHT + CARD_BODY_MIN_HEIGHT;
 // Alto del placeholder de los lugares sin foto
 const CARD_IMAGE_COMPACT_HEIGHT = 96;
+
+const CATEGORIES = [
+  { tKey: 'cat_gastronomy', key: 'gastronomia', icon: 'restaurant-outline' },
+  { tKey: 'cat_places',     key: 'lugares',     icon: 'location-outline'   },
+  { tKey: 'cat_lodging',    key: 'hoteles',     icon: 'business-outline'   },
+  { tKey: 'cat_routes',     key: 'routes',      icon: 'map-outline'        },
+];
+
+// Deslizar horizontalmente cambia de pestaña. El gesto se activa recién tras
+// moverse SWIPE_ACTIVATE_X en horizontal y se descarta si antes se movió
+// SWIPE_FAIL_Y en vertical, para no pelear con el scroll de la lista.
+const SWIPE_ACTIVATE_X = 25;
+const SWIPE_FAIL_Y = 15;
+// Para cambiar de pestaña hace falta recorrer esta distancia o soltar rápido
+const SWIPE_MIN_DISTANCE = 60;
+const SWIPE_MIN_VELOCITY = 500;
 
 // GET que falla con cualquier respuesta no exitosa o que no sea JSON
 async function fetchJson(url) {
@@ -148,7 +161,7 @@ function UserRoutesEmpty({ navigation, t }) {
 const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
   const { colors } = useTheme();
   const open = isOpen(item);
-  const todayHours = formatTodayHours(item, t);
+  const todayHours = formatCardHours(item, t);
 
   return (
     <TouchableOpacity
@@ -163,7 +176,7 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
           {open !== null && (
-            <Text style={[styles.cardStatus, { color: open ? '#E8611A' : colors.closedColor }]}>
+            <Text style={[styles.cardStatus, styles.cardOpenStatus, { color: open ? '#22A55A' : '#E8344E' }]}>
               {open ? t('open_status') : t('closed_status')}
             </Text>
           )}
@@ -185,33 +198,6 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
     </TouchableOpacity>
   );
 });
-
-function EventCard({ item, onPress, t, language }) {
-  const { colors } = useTheme();
-  const time = formatEventTime(item, t);
-
-  return (
-    <TouchableOpacity style={[styles.card, { backgroundColor: colors.card }]} onPress={onPress} activeOpacity={0.85}>
-      <PlacePhoto item={item} style={styles.cardImg} iconSize={52} icon="calendar" color="#E8611A" />
-      <View style={styles.cardBody}>
-        <View style={styles.cardInfo}>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
-          <Text style={[styles.cardStatus, { color: '#E8611A' }]}>
-            {formatEventDate(item.date, t, language)}
-            {time ? `  ·  ${time}` : ''}
-          </Text>
-          {item.description ? (
-            <Text style={[styles.cardMeta, { color: colors.textSub }]} numberOfLines={2}>{item.description}</Text>
-          ) : null}
-          {item.address && (
-            <Text style={[styles.cardMeta, { color: colors.textSub }]} numberOfLines={1}>{item.address}</Text>
-          )}
-        </View>
-        <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
-      </View>
-    </TouchableOpacity>
-  );
-}
 
 // Estado de error de la lista: mensaje entendible y opción de reintentar
 function ErrorState({ onRetry, t }) {
@@ -236,16 +222,8 @@ export default function HomeScreen({ navigation }) {
   const { t, language } = useTranslation();
   const { colors } = useTheme();
   // "Gastronomía" es una sola palabra y no puede partirse: en pantallas angostas
-  // se achica la letra para que entre en su quinto del ancho
-  const tabFontSize = Math.min(11, screenWidth / 35);
-
-  const CATEGORIES = [
-    { tKey: 'cat_gastronomy', key: 'gastronomia', icon: 'restaurant-outline' },
-    { tKey: 'cat_places',     key: 'lugares',     icon: 'location-outline'   },
-    { tKey: 'cat_lodging',    key: 'hoteles',      icon: 'business-outline'   },
-    { tKey: 'cat_events',     key: 'events',     icon: 'calendar-outline'   },
-    { tKey: 'cat_routes',     key: 'routes',     icon: 'map-outline'        },
-  ];
+  // se achica la letra para que entre en su cuarto del ancho
+  const tabFontSize = Math.min(12, screenWidth / 30);
 
   const { location: rawLocation, ready: locationReady } = useLocation();
   const location = useMemo(
@@ -262,30 +240,28 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  // Índice en NEARBY_RADII del radio con el que se cargó la lista de lugares
-  const [nearbyTier, setNearbyTier] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
   // Con el gesto de refrescar se mantiene la lista visible en vez del spinner
   const refreshingRef = useRef(false);
   refreshingRef.current = refreshing;
   // Al cambiar rápido de categoría sólo se aplica la respuesta de la última
   const fetchIdRef = useRef(0);
 
-  const fetchNearby = useCallback(async (tier) => {
+  const fetchNearby = useCallback(async () => {
     const url = `${BASE_URL}/places/nearby?lat=${location.lat}&lng=${location.lng}`
-      + `&radius=${NEARBY_RADII[tier]}&category=${activeCategory}`;
+      + `&radius=${NEARBY_RADIUS}&category=${activeCategory}`;
     const data = await fetchJson(url);
-    return Array.isArray(data) ? data : [];
+    // Por las dudas se descarta lo que el backend devuelva más allá del límite
+    return Array.isArray(data)
+      ? data.filter((p) => p.distance_meters == null || p.distance_meters <= NEARBY_RADIUS)
+      : [];
   }, [activeCategory, location]);
 
   const fetchItems = useCallback(async () => {
     const fetchId = ++fetchIdRef.current;
     if (!refreshingRef.current) setLoading(true);
-    setLoadingMore(false);
     setError(null);
     try {
       let data;
-      let tier = 0;
       if (activeCategory === 'routes') {
         const presets = await fetchJson(`${BASE_URL}/routes/presets`);
         const detailed = await Promise.all(
@@ -294,18 +270,10 @@ export default function HomeScreen({ navigation }) {
         // El backend no marca las predefinidas: se marcan acá para distinguirlas
         // de las del usuario (que se pueden editar y borrar)
         data = await Promise.all(detailed.map((r) => withGeometry({ ...r, is_preset: true })));
-      } else if (activeCategory === 'events') {
-        const events = await fetchJson(`${BASE_URL}/events`);
-        data = Array.isArray(events) ? events.filter(isUpcomingEvent) : [];
       } else {
-        data = await fetchNearby(tier);
-        while (data.length < MIN_NEARBY_RESULTS && tier < NEARBY_RADII.length - 1) {
-          tier += 1;
-          data = await fetchNearby(tier);
-        }
+        data = await fetchNearby();
       }
       if (fetchId !== fetchIdRef.current) return;
-      setNearbyTier(tier);
       setItems(Array.isArray(data) ? data : []);
     } catch (e) {
       if (fetchId !== fetchIdRef.current) return;
@@ -320,25 +288,6 @@ export default function HomeScreen({ navigation }) {
       }
     }
   }, [activeCategory, fetchNearby]);
-
-  // "Ver lugares más lejos": vuelve a pedir con el siguiente radio sin vaciar la
-  // lista mientras tanto
-  const loadFarther = useCallback(async () => {
-    const tier = nearbyTier + 1;
-    if (tier >= NEARBY_RADII.length || loadingMore) return;
-    const fetchId = ++fetchIdRef.current;
-    setLoadingMore(true);
-    try {
-      const data = await fetchNearby(tier);
-      if (fetchId !== fetchIdRef.current) return;
-      setNearbyTier(tier);
-      setItems(data);
-    } catch {
-      if (fetchId === fetchIdRef.current) ToastAndroid.show(t('error_title'), ToastAndroid.SHORT);
-    } finally {
-      if (fetchId === fetchIdRef.current) setLoadingMore(false);
-    }
-  }, [nearbyTier, loadingMore, fetchNearby, t]);
 
   // No se pide nada hasta tener la ubicación del usuario, para no mostrar
   // lugares calculados desde la ubicación por defecto
@@ -389,22 +338,35 @@ export default function HomeScreen({ navigation }) {
   };
 
   const isUserTab = activeCategory === 'routes' && routeSubTab === 'user';
-  const isPlacesTab = activeCategory !== 'routes' && activeCategory !== 'events';
+  const isPlacesTab = activeCategory !== 'routes';
   const listData = isUserTab ? userRoutes : items;
   const showLoading = (loading || !locationReady) && !isUserTab;
-  const canLoadFarther = isPlacesTab && !error && nearbyTier < NEARBY_RADII.length - 1;
+
+  // Las sub-pestañas de rutas cuentan como dos páginas más: deslizando se pasa
+  // de "Hospedaje" a "Rutas de la app" y de ahí a "Mis rutas"
+  const swipeTo = useCallback((dir) => {
+    if (activeCategory === 'routes') {
+      if (dir > 0 && routeSubTab === 'presets') { setRouteSubTab('user'); return; }
+      if (dir < 0 && routeSubTab === 'user') { setRouteSubTab('presets'); return; }
+    }
+    const next = CATEGORIES.findIndex((c) => c.key === activeCategory) + dir;
+    if (next < 0 || next >= CATEGORIES.length) return;
+    if (CATEGORIES[next].key === 'routes') setRouteSubTab('presets');
+    setActiveCategory(CATEGORIES[next].key);
+  }, [activeCategory, routeSubTab]);
+
+  const swipeGesture = useMemo(() => Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-SWIPE_ACTIVATE_X, SWIPE_ACTIVATE_X])
+    .failOffsetY([-SWIPE_FAIL_Y, SWIPE_FAIL_Y])
+    .onEnd((e) => {
+      const fastEnough = Math.abs(e.velocityX) > SWIPE_MIN_VELOCITY;
+      if (Math.abs(e.translationX) < SWIPE_MIN_DISTANCE && !fastEnough) return;
+      // Deslizar hacia la izquierda avanza a la pestaña de la derecha
+      swipeTo(e.translationX < 0 ? 1 : -1);
+    }), [swipeTo]);
 
   const renderItem = useCallback(({ item }) => {
-    if (activeCategory === 'events') {
-      return (
-        <EventCard
-          item={item}
-          t={t}
-          language={language}
-          onPress={() => navigation.navigate('EventDetail', { event: item })}
-        />
-      );
-    }
     if (activeCategory === 'routes') {
       return (
         <RouteCard
@@ -449,6 +411,8 @@ export default function HomeScreen({ navigation }) {
         })}
       </View>
 
+      <GestureDetector gesture={swipeGesture}>
+      <View style={styles.swipeArea}>
       {activeCategory === 'routes' && (
         <View style={[styles.routeSubTabs, { borderBottomColor: colors.border }]}>
           {[
@@ -489,25 +453,6 @@ export default function HomeScreen({ navigation }) {
             // Sólo en lugares: con los WebView de las rutas podría dejar mapas en blanco
             removeClippedSubviews={isPlacesTab}
             ListHeaderComponent={isPlacesTab ? <LocationNotice style={styles.locationNotice} /> : null}
-            ListFooterComponent={
-              canLoadFarther && listData.length > 0 ? (
-                <TouchableOpacity
-                  style={[styles.moreBtn, { borderColor: colors.borderMid }]}
-                  onPress={loadFarther}
-                  disabled={loadingMore}
-                  activeOpacity={0.85}
-                >
-                  {loadingMore
-                    ? <ActivityIndicator size="small" color="#E8611A" />
-                    : (
-                      <IconLabel icon="expand-outline" iconSize={17} style={[styles.moreBtnText, { color: colors.text }]}>
-                        {t('load_farther', { d: formatKm(NEARBY_RADII[nearbyTier + 1], language) })}
-                      </IconLabel>
-                    )
-                  }
-                </TouchableOpacity>
-              ) : null
-            }
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -524,13 +469,15 @@ export default function HomeScreen({ navigation }) {
                   ? <ErrorState onRetry={fetchItems} t={t} />
                   : (
                     <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                      {activeCategory === 'events' ? t('no_events') : t('no_results')}
+                      {t('no_results')}
                     </Text>
                   )
             }
           />
         )
       }
+      </View>
+      </GestureDetector>
 
       <Modal
         visible={deleteModalId !== null}
@@ -566,6 +513,7 @@ export default function HomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  swipeArea: { flex: 1 },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -672,6 +620,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: '600' },
   cardStatus: { fontSize: 13, marginTop: 2, fontWeight: '500' },
   cardMeta: { fontSize: 12, marginTop: 1 },
+  cardOpenStatus: { fontSize: 15, fontWeight: '600' },
   dirBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -685,11 +634,6 @@ const styles = StyleSheet.create({
   dirBtnText: { color: '#fff', fontSize: 13, fontWeight: '500', flexShrink: 0 },
   emptyText: { textAlign: 'center', marginTop: 60, fontSize: 14 },
   locationNotice: { marginBottom: 2 },
-  moreBtn: {
-    justifyContent: 'center', paddingHorizontal: 12,
-    borderWidth: 1, borderRadius: 24, paddingVertical: 12, minHeight: 46,
-  },
-  moreBtnText: { fontSize: 14.5, fontWeight: '600' },
 
   // Estado vacío de "Mis rutas"
   listEmpty: { flexGrow: 1, justifyContent: 'center' },

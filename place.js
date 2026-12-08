@@ -58,6 +58,27 @@ export function formatTodayHours(place, t) {
   return t('hours_range', { h: today });
 }
 
+// Horario para las tarjetas: el de hoy si hoy abre (aunque ya haya cerrado o
+// todavía no abra); si hoy no abre, el del próximo día que sí, precedido por
+// el nombre del día ("Martes: 08:00 - 17:00 hs."). null si no hay datos.
+export function formatCardHours(place, t, now = new Date()) {
+  const today = now.getDay();
+  for (let offset = 0; offset < 7; offset++) {
+    const dayIndex = (today + offset) % 7;
+    const raw = hoursForDay(place, dayIndex);
+    if (offset === 0 && raw == null) return null;
+    if (!raw || raw === CLOSED) continue;
+    const text = raw === ALL_DAY ? t('open_24h') : t('hours_range', { h: raw });
+    return offset === 0 ? text : `${t(`day_${dayIndex}`)}: ${text}`;
+  }
+  return null;
+}
+
+// true si abre las 24 horas los siete días
+export function isAlwaysOpen(place) {
+  return DAYS_ES.every((_, dayIndex) => hoursForDay(place, dayIndex) === ALL_DAY);
+}
+
 // Horario de toda la semana, de lunes a domingo:
 // [{ dayIndex (0 = domingo), text (listo para mostrar o null), isToday }]
 export function getWeeklyHours(place, t) {

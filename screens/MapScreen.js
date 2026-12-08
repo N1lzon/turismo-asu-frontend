@@ -260,7 +260,8 @@ export default function MapScreen({ route, navigation }) {
 
     const hasRoute = routePlacesRef.current.length > 0
       || route?.params?.routeData?.places?.length > 0
-      || route?.params?.destination != null;
+      || route?.params?.destination != null
+      || route?.params?.focus != null;
     if (hasRoute) return;
 
     const loc = userLocationRef.current;
@@ -299,6 +300,15 @@ export default function MapScreen({ route, navigation }) {
       routeToDestination(dest);
     }
   }, [route?.params?.destination]);
+
+  // Lugar a enfocar (desde el mapa del detalle): sin ruta ni indicaciones
+  useEffect(() => {
+    const place = route?.params?.focus;
+    if (place?.lat != null) {
+      navigation.setParams({ focus: null });
+      showPlace(place);
+    }
+  }, [route?.params?.focus]);
 
   // Botón Atrás de Android: primero cierra la tarjeta del lugar o pliega el
   // panel de la ruta; recién después deja que la navegación siga su curso. Si
@@ -416,7 +426,8 @@ export default function MapScreen({ route, navigation }) {
     openUrl(`https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}`);
   };
 
-  const fetchNearby = async (lat, lng, radius = NEARBY_RADIUS) => {
+  // include: lugar que tiene que quedar en el mapa aunque el backend no lo traiga
+  const fetchNearby = async (lat, lng, radius = NEARBY_RADIUS, include = null) => {
     const requestId = ++nearbyRequestRef.current;
     setLoading(true);
     let data = [];
@@ -427,6 +438,7 @@ export default function MapScreen({ route, navigation }) {
     } catch {
       data = [];
     }
+    if (include && !data.some((p) => String(p.id) === String(include.id))) data = [include, ...data];
     if (requestId !== nearbyRequestRef.current) return;
     // Si mientras tanto se abrió una ruta, los cercanos ya no corresponden
     if (routePlacesRef.current.length === 0) setPlaces(data);
@@ -475,6 +487,34 @@ export default function MapScreen({ route, navigation }) {
       setPendingArea(null);
       fetchNearby(loc.latitude, loc.longitude);
     }
+  };
+
+  // Deja el mapa sólo con el lugar seleccionado y los cercanos alrededor,
+  // descartando cualquier ruta o destino que estuviera en pantalla
+  const showPlace = (place) => {
+    routeRequestRef.current++;
+    lastLoadedRouteRef.current = null;
+    setRoutePolyline([]);
+    setRoutePlaces([]);
+    setCurrentRouteData(null);
+    setDestination(null);
+    setDestinationInfo(null);
+    setPendingArea(null);
+    setCategoryFilter('all');
+    navigation.setParams({ routeData: null });
+    // El lugar se muestra ya, sin esperar a que lleguen los cercanos
+    setPlaces([place]);
+    setSelectedPlace(place);
+    const placeRegion = {
+      latitude: place.lat, longitude: place.lng,
+      latitudeDelta: 0.01, longitudeDelta: 0.01,
+    };
+    setRegion(placeRegion);
+    setTimeout(() => {
+      mapRef.current?.invalidateSize();
+      mapRef.current?.animateToRegion(placeRegion, 500);
+    }, 300);
+    fetchNearby(place.lat, place.lng, NEARBY_RADIUS, place);
   };
 
   const focusPlace = (place) => {
