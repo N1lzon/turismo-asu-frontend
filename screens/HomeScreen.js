@@ -16,13 +16,14 @@ import LocationNotice from '../components/LocationNotice';
 import { BASE_URL, apiFetch } from '../config';
 import { formatKm } from '../format';
 import {
-  getPhoto, isOpen, formatCardHours, formatDistance,
+  isOpen, formatCardHours, formatDistance,
 } from '../place';
 import {
   loadUserRoutes as readUserRoutes, deleteUserRoute as removeUserRoute, withGeometry, goToMap, goToRouteEditor,
 } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { MODAL_MAX_WIDTH, CONTENT_MAX_WIDTH, centeredContent } from '../layout';
 
 // Las pestañas de lugares sólo muestran lo que está a esta distancia (en
 // metros) de la ubicación del usuario
@@ -35,8 +36,6 @@ const NEARBY_RADIUS = 3000;
 const CARD_IMAGE_HEIGHT = 190;
 const CARD_BODY_MIN_HEIGHT = 96;
 const CARD_HEIGHT = CARD_IMAGE_HEIGHT + CARD_BODY_MIN_HEIGHT;
-// Alto del placeholder de los lugares sin foto
-const CARD_IMAGE_COMPACT_HEIGHT = 96;
 
 const CATEGORIES = [
   { tKey: 'cat_gastronomy', key: 'gastronomia', icon: 'restaurant-outline' },
@@ -165,13 +164,13 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
 
   return (
     <TouchableOpacity
-      style={[styles.card, { backgroundColor: colors.card }]}
+      style={[styles.card, styles.placeCard, { backgroundColor: colors.card }]}
       onPress={() => navigation.navigate('PlaceDetail', { place: item })}
       activeOpacity={0.85}
     >
-      {/* Casi ningún lugar tiene foto: el placeholder es más bajo para no
-          llenar la lista de bloques vacíos */}
-      <PlacePhoto item={item} style={getPhoto(item) ? styles.cardImg : styles.cardImgCompact} iconSize={40} />
+      {/* Todas las tarjetas miden CARD_HEIGHT: la foto (o su placeholder)
+          ocupa lo que deja el cuerpo, como el mapa en las de rutas */}
+      <PlacePhoto item={item} style={styles.cardImg} iconSize={40} />
       <View style={styles.cardBody}>
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
@@ -223,7 +222,10 @@ export default function HomeScreen({ navigation }) {
   const { colors } = useTheme();
   // "Gastronomía" es una sola palabra y no puede partirse: en pantallas angostas
   // se achica la letra para que entre en su cuarto del ancho
-  const tabFontSize = Math.min(12, screenWidth / 30);
+  // En tablets el contenido queda en una columna centrada, como en un teléfono:
+  // en teléfonos contentWidth es igual al ancho de la pantalla
+  const contentWidth = Math.min(screenWidth, CONTENT_MAX_WIDTH);
+  const tabFontSize = Math.min(12, contentWidth / 30);
 
   const { location: rawLocation, ready: locationReady } = useLocation();
   const location = useMemo(
@@ -383,6 +385,7 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]} edges={['top']}>
+      <View style={styles.content}>
       <TouchableOpacity
         style={[styles.searchRow, { backgroundColor: colors.surface }]}
         onPress={() => navigation.navigate('Search')}
@@ -398,7 +401,7 @@ export default function HomeScreen({ navigation }) {
           return (
             <TouchableOpacity
               key={cat.key}
-              style={[styles.tab, { width: screenWidth / CATEGORIES.length }]}
+              style={[styles.tab, { width: contentWidth / CATEGORIES.length }]}
               onPress={() => setActiveCategory(cat.key)}
             >
               <Ionicons name={cat.icon} size={22} color={active ? '#E8611A' : colors.textSub} />
@@ -478,6 +481,7 @@ export default function HomeScreen({ navigation }) {
       }
       </View>
       </GestureDetector>
+      </View>
 
       <Modal
         visible={deleteModalId !== null}
@@ -513,6 +517,7 @@ export default function HomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  content: { flex: 1, ...centeredContent },
   swipeArea: { flex: 1 },
   searchRow: {
     flexDirection: 'row',
@@ -580,13 +585,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
+  placeCard: { height: CARD_HEIGHT },
   cardImg: {
     width: '100%',
-    height: CARD_IMAGE_HEIGHT,
-  },
-  cardImgCompact: {
-    width: '100%',
-    height: CARD_IMAGE_COMPACT_HEIGHT,
+    flex: 1,
   },
   routeCard: {
     height: CARD_HEIGHT,
@@ -660,6 +662,7 @@ const styles = StyleSheet.create({
   },
   modalBox: {
     width: '82%',
+    maxWidth: MODAL_MAX_WIDTH,
     borderRadius: 16,
     paddingTop: 20,
     paddingBottom: 8,

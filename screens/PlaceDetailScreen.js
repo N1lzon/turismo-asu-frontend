@@ -17,6 +17,7 @@ import { isOpen, formatTodayHours, formatDistance, getWeeklyHours, isAlwaysOpen 
 import { loadUserRoutes, addPlaceToUserRoute, goToMap, goToRouteEditor } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
 
 function ActionButton({ icon, label, onPress, primary, colors }) {
   return (
@@ -318,7 +319,7 @@ const styles = StyleSheet.create({
   headerBtn: { width: 52, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
 
-  scroll: { paddingBottom: 24 },
+  scroll: { paddingBottom: 24, ...centeredContent },
   photo: { width: '100%', height: 210 },
   details: { paddingHorizontal: 16, paddingTop: 14 },
   name: { fontSize: 22, fontWeight: '700' },
@@ -380,6 +381,7 @@ const styles = StyleSheet.create({
   },
   modalBox: {
     width: '82%',
+    maxWidth: MODAL_MAX_WIDTH,
     maxHeight: '70%',
     borderRadius: 16,
     paddingTop: 20,

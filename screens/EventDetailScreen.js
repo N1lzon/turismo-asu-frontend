@@ -10,6 +10,7 @@ import { goToMap } from '../userRoutes';
 import { formatEventDate, formatEventTime } from '../place';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { centeredContent } from '../layout';
 
 function InfoRow({ icon, text, colors }) {
   return (
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
   headerBtn: { width: 52, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
 
-  scroll: { paddingBottom: 24 },
+  scroll: { paddingBottom: 24, ...centeredContent },
   photo: { width: '100%', height: 230 },
   details: { paddingHorizontal: 16, paddingTop: 16 },
   name: { fontSize: 22, fontWeight: '700' },

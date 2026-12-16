@@ -15,6 +15,7 @@ import { useLocation } from '../location';
 import { goToMap } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { centeredContent } from '../layout';
 
 // Búsqueda de lugares, la misma desde Inicio y desde el Mapa
 export default function SearchScreen({ navigation }) {
@@ -121,7 +122,7 @@ export default function SearchScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, ...centeredContent },
   header: {
     flexDirection: 'row', alignItems: 'center',
     marginHorizontal: 12, marginTop: 10, marginBottom: 8,

@@ -13,6 +13,7 @@ import { usePlaceSearch } from '../search';
 import { upsertUserRoute } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
 
 const ITEM_HEIGHT = 64;
 // Tiempo que queda disponible "Deshacer" tras quitar un lugar
@@ -461,7 +462,7 @@ export default function RouteEditorScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, ...centeredContent },
 
   header: {
     flexDirection: 'row',
@@ -554,6 +555,7 @@ const styles = StyleSheet.create({
   },
   modalBox: {
     width: '82%',
+    maxWidth: MODAL_MAX_WIDTH,
     borderRadius: 16,
     overflow: 'hidden',
   },

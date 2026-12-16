@@ -1,4 +1,4 @@
-import { useRef, useMemo, forwardRef, useImperativeHandle } from 'react';
+import { useRef, useMemo, useEffect, forwardRef, useImperativeHandle } from 'react';
 import {
   View, ScrollView, TouchableOpacity,
   StyleSheet, Animated, PanResponder, useWindowDimensions,
@@ -7,6 +7,7 @@ import Text, { IconLabel } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { FLOATING_MAX_WIDTH } from '../layout';
 
 // Alto visible cuando el panel está plegado: asa, título y la primera parada
 export const SHEET_COLLAPSED_HEIGHT = 172;
@@ -64,7 +65,9 @@ const RouteSheet = forwardRef(function RouteSheet(
 ) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // En tablets el panel no ocupa todo el ancho: queda centrado
+  const sheetWidth = Math.min(width, FLOATING_MAX_WIDTH);
 
   const sheetHeight = Math.round(height * SHEET_RATIO);
   const collapsedY = Math.max(0, sheetHeight - SHEET_COLLAPSED_HEIGHT);
@@ -83,6 +86,15 @@ const RouteSheet = forwardRef(function RouteSheet(
       speed: 14,
     }).start();
   };
+
+  // Si cambia el alto de la pantalla (al girar la tablet) el panel vuelve a
+  // plegarse en la nueva posición, en vez de quedar donde estaba
+  const firstLayout = useRef(true);
+  useEffect(() => {
+    if (firstLayout.current) { firstLayout.current = false; return; }
+    restingY.current = collapsedY;
+    translateY.setValue(collapsedY);
+  }, [collapsedY]);
 
   useImperativeHandle(ref, () => ({
     isExpanded: () => restingY.current < collapsedY,
@@ -119,6 +131,8 @@ const RouteSheet = forwardRef(function RouteSheet(
         styles.sheet,
         {
           height: sheetHeight,
+          width: sheetWidth,
+          left: (width - sheetWidth) / 2,
           backgroundColor: colors.modalBg,
           transform: [{ translateY }],
         },
@@ -172,7 +186,7 @@ export default RouteSheet;
 const styles = StyleSheet.create({
   sheet: {
     position: 'absolute',
-    left: 0, right: 0, bottom: 0,
+    bottom: 0,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     shadowColor: '#000',

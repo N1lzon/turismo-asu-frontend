@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
 
 const REPO_URL = 'https://github.com/N1lzon/turismo-asu-frontend';
 const DEVS = [
@@ -77,7 +78,7 @@ return (
           <Image source={LOGO} style={styles.logo} />
         </View>
         <Text style={styles.appName}>Jahapa</Text>
-        <Text style={styles.version} {...SINGLE_LINE}>{t('version', { v: '1.0.0' })}</Text>
+        <Text style={styles.version} {...SINGLE_LINE}>{t('version', { v: '1.0.2' })}</Text>
       </View>
 
       <View style={styles.listCard}>
@@ -232,6 +233,7 @@ function getStyles(colors) {
   return StyleSheet.create({
     container: {
       flex: 1,
+      ...centeredContent,
       backgroundColor: colors.bg,
     },
     header: {
@@ -299,6 +301,7 @@ function getStyles(colors) {
     },
     modalBox: {
       width: '82%',
+      maxWidth: MODAL_MAX_WIDTH,
       backgroundColor: colors.modalBg,
       borderRadius: 16,
       paddingTop: 20,

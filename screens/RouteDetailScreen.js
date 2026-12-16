@@ -16,6 +16,7 @@ import {
 } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
 
 // Proporción de la pantalla que ocupa el mapa
 const MAP_RATIO = 0.32;
@@ -298,7 +299,7 @@ const styles = StyleSheet.create({
   noMap: { alignItems: 'center', justifyContent: 'center', gap: 8 },
   noMapText: { alignSelf: 'stretch', textAlign: 'center', fontSize: 13 },
 
-  list: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20 },
+  list: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, ...centeredContent },
   description: { fontSize: 14.5, lineHeight: 21, marginBottom: 10 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginBottom: 16 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -355,6 +356,7 @@ const styles = StyleSheet.create({
   },
   modalBox: {
     width: '82%',
+    maxWidth: MODAL_MAX_WIDTH,
     borderRadius: 16,
     paddingTop: 20,
     paddingBottom: 8,

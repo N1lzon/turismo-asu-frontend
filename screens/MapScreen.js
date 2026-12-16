@@ -18,6 +18,7 @@ import { isOpen, formatTodayHours, formatDistance } from '../place';
 import { PLACE_CATEGORIES, getCategory } from '../category';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
+import { FLOATING_MAX_WIDTH } from '../layout';
 
 const ASUNCION = {
   latitude: -25.2867,
@@ -82,7 +83,7 @@ function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) 
           onPress={onDetails}
           activeOpacity={0.85}
         >
-          <IconLabel icon="information-circle-outline" iconSize={17} style={[styles.previewBtnText, { color: colors.text }]}>
+          <IconLabel icon="information-circle-outline" iconSize={19} style={[styles.previewBtnText, { color: colors.text }]}>
             {t('view_details')}
           </IconLabel>
         </TouchableOpacity>
@@ -198,7 +199,7 @@ function CategoryChips({ value, onChange }) {
             onPress={() => onChange(c.key)}
             activeOpacity={0.85}
           >
-            {c.icon && <Ionicons name={c.icon} size={14} color={active ? '#fff' : c.color} />}
+            {c.icon && <Ionicons name={c.icon} size={17} color={active ? '#fff' : c.color} />}
             <FitText style={[styles.chipText, { color: active ? '#fff' : colors.text }]}>{t(c.tKey)}</FitText>
           </TouchableOpacity>
         );
@@ -562,7 +563,7 @@ export default function MapScreen({ route, navigation }) {
     >
       {locating
         ? <ActivityIndicator size="small" color="#E8611A" />
-        : <Ionicons name={hasFix ? 'locate' : 'locate-outline'} size={20} color="#E8611A" />
+        : <Ionicons name={hasFix ? 'locate' : 'locate-outline'} size={25} color="#E8611A" />
       }
     </TouchableOpacity>
   );
@@ -606,7 +607,7 @@ export default function MapScreen({ route, navigation }) {
               onPress={searchPendingArea}
               activeOpacity={0.85}
             >
-              <Ionicons name="search" size={15} color="#E8611A" />
+              <Ionicons name="search" size={18} color="#E8611A" />
               <FitText style={styles.areaBtnText}>{t('search_this_area')}</FitText>
             </TouchableOpacity>
           ) : null}
@@ -636,7 +637,7 @@ export default function MapScreen({ route, navigation }) {
             {locateButton}
             {!selectedPlace && !destination && (
               <TouchableOpacity style={styles.newRouteBtn} onPress={openRouteEditor}>
-                <Ionicons name="add" size={18} color="#fff" />
+                <Ionicons name="add" size={22} color="#fff" />
                 <FitText style={styles.newRouteBtnText}>{t('new_route')}</FitText>
               </TouchableOpacity>
             )}
@@ -694,21 +695,21 @@ const styles = StyleSheet.create({
   chips: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    borderRadius: 18, paddingVertical: 7, paddingHorizontal: 13,
+    borderRadius: 20, paddingVertical: 9, paddingHorizontal: 15,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.12, shadowRadius: 3, elevation: 3,
   },
-  chipText: { fontSize: 13, fontWeight: '600' },
+  chipText: { fontSize: 15, fontWeight: '600' },
 
   topCenter: { alignItems: 'center', marginTop: 8 },
   loadingPill: { borderRadius: 20, padding: 8, elevation: 4 },
   areaBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderRadius: 20, paddingVertical: 9, paddingHorizontal: 16,
+    borderRadius: 24, paddingVertical: 11, paddingHorizontal: 19,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15, shadowRadius: 4, elevation: 4,
   },
-  areaBtnText: { color: '#E8611A', fontSize: 13.5, fontWeight: '600' },
+  areaBtnText: { color: '#E8611A', fontSize: 15.5, fontWeight: '600' },
 
   bottomRow: {
     position: 'absolute', bottom: 24, left: 16, right: 16,
@@ -717,6 +718,9 @@ const styles = StyleSheet.create({
   rightBtns: { alignItems: 'flex-end', gap: 10, marginRight: 4 },
 
   previewCard: {
+    width: '100%',
+    maxWidth: FLOATING_MAX_WIDTH,
+    alignSelf: 'center',
     borderRadius: 18,
     padding: 12,
     shadowColor: '#000', shadowOffset: { width: 0, height: 3 },
@@ -732,11 +736,11 @@ const styles = StyleSheet.create({
   previewBtns: { flexDirection: 'row', gap: 10, marginTop: 12 },
   previewBtn: {
     flex: 1, justifyContent: 'center',
-    borderRadius: 22, paddingVertical: 11, paddingHorizontal: 8,
+    borderRadius: 26, paddingVertical: 14, paddingHorizontal: 8,
   },
   previewBtnOutline: { borderWidth: 1 },
   previewBtnPrimary: { backgroundColor: '#E8611A' },
-  previewBtnText: { textAlign: 'center', fontSize: 13, fontWeight: '600' },
+  previewBtnText: { textAlign: 'center', fontSize: 15, fontWeight: '600' },
 
   destPhoto: { width: 52, height: 52, borderRadius: 12 },
   destStats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', rowGap: 6, marginTop: 12 },
@@ -750,17 +754,17 @@ const styles = StyleSheet.create({
 
   locateFloating: { position: 'absolute', right: 20 },
   locateBtn: {
-    width: 44, height: 44, borderRadius: 22,
+    width: 54, height: 54, borderRadius: 27,
     alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15, shadowRadius: 4, elevation: 4,
   },
   newRouteBtn: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#E8611A', borderRadius: 28,
-    paddingVertical: 14, paddingHorizontal: 28, gap: 6,
+    backgroundColor: '#E8611A', borderRadius: 32,
+    paddingVertical: 17, paddingHorizontal: 32, gap: 7,
     shadowColor: '#000', shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2, shadowRadius: 5, elevation: 5,
   },
-  newRouteBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  newRouteBtnText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 });
