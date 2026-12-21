@@ -78,15 +78,28 @@ export async function withGeometry(route) {
   return { ...route, ...(resolved ?? {}) };
 }
 
+// Pestaña en la que está la pantalla (las pantallas viven en un stack dentro
+// de una pestaña), o null si no se puede saber
+function currentTab(navigation) {
+  const state = navigation.getParent()?.getState();
+  return state?.routes?.[state.index]?.name ?? null;
+}
+
+// Si se sale de otra pestaña, el mapa lo recuerda para ofrecer "Volver"
+function withReturnTo(navigation, params) {
+  const tab = currentTab(navigation);
+  return tab && tab !== 'Mapa' ? { ...params, returnTo: tab } : params;
+}
+
 // Lleva al mapa (tab "Mapa") con los params dados. `pop` hace que vuelva a la
 // pantalla Map que ya está en el stack en vez de apilar otra encima.
 export function goToMap(navigation, params) {
-  navigation.navigate('Mapa', { screen: 'Map', params, pop: true });
+  navigation.navigate('Mapa', { screen: 'Map', params: withReturnTo(navigation, params), pop: true });
 }
 
 // Abre el editor de rutas en el tab Mapa. initial: false deja Map debajo en el
 // stack; si no, RouteEditor queda como única ruta y al volver atrás el tab
 // Mapa sigue mostrando el editor.
 export function goToRouteEditor(navigation, params) {
-  navigation.navigate('Mapa', { screen: 'RouteEditor', params, initial: false });
+  navigation.navigate('Mapa', { screen: 'RouteEditor', params: withReturnTo(navigation, params), initial: false });
 }

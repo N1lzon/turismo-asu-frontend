@@ -2,7 +2,7 @@ export default {
   // Tabs
   tab_home: 'Home',
   tab_map: 'Map',
-  tab_options: 'Options',
+  tab_options: 'Settings',
 
   // Categories
   cat_gastronomy: 'Food',
@@ -163,4 +163,21 @@ export default {
   search_this_area: 'Search this area',
   all_categories: 'All',
   load_farther: 'Show places up to {{d}}',
+
+  // Explore
+  sort_nearest: 'Nearest',
+  sort_name: 'A–Z',
+  count_within: '{{n}} places within {{d}}',
+  count_within_one: '1 place within {{d}}',
+  count_results: '{{n}} results',
+  count_results_one: '1 result',
+  search_all_categories: 'Search all categories',
+
+  // Icon-only buttons (screen readers) and back
+  back: 'Back',
+  close: 'Close',
+  clear_search: 'Clear search',
+  center_on_me: 'Center on my location',
+  count_places_one: '1 place',
+  see_all_places: 'See all places',
 };

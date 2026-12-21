@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  View, TouchableOpacity, ScrollView,
+  View, TouchableOpacity,
   StyleSheet, ActivityIndicator, Linking, Alert, BackHandler, ToastAndroid,
 } from 'react-native';
 import Text, { FitText, IconLabel } from '../components/AppText';
 import LeafletMap from '../components/LeafletMap';
 import RouteSheet, { SHEET_COLLAPSED_HEIGHT } from '../components/RouteSheet';
 import PlacePhoto from '../components/PlacePhoto';
+import CategoryChips from '../components/CategoryChips';
 import { useLocation } from '../location';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import { BASE_URL, apiFetch } from '../config';
 import { fetchRouteOrStraight, haversineMeters, walkingSeconds } from '../osrm';
 import { formatKm, formatDuration } from '../format';
 import { isOpen, formatTodayHours, formatDistance } from '../place';
-import { PLACE_CATEGORIES, getCategory } from '../category';
+import { getCategory } from '../category';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { FLOATING_MAX_WIDTH } from '../layout';
@@ -72,6 +73,7 @@ function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) 
           onPress={onClose}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           style={styles.previewClose}
+          accessibilityLabel={t('close')}
         >
           <Ionicons name="close" size={20} color={colors.textSub} />
         </TouchableOpacity>
@@ -123,6 +125,7 @@ function DestinationCard({ place, info, fromCenter, onClose, onDetails, onOpenMa
           onPress={onClose}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           style={styles.previewClose}
+          accessibilityLabel={t('close')}
         >
           <Ionicons name="close" size={20} color={colors.textSub} />
         </TouchableOpacity>
@@ -175,36 +178,6 @@ function DestinationCard({ place, info, fromCenter, onClose, onDetails, onOpenMa
         </TouchableOpacity>
       </View>
     </View>
-  );
-}
-
-function CategoryChips({ value, onChange }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const options = [{ key: 'all', tKey: 'all_categories', color: '#E8611A' }, ...PLACE_CATEGORIES];
-
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.chips}
-      keyboardShouldPersistTaps="handled"
-    >
-      {options.map((c) => {
-        const active = value === c.key;
-        return (
-          <TouchableOpacity
-            key={c.key}
-            style={[styles.chip, { backgroundColor: active ? c.color : colors.mapSearchBg }]}
-            onPress={() => onChange(c.key)}
-            activeOpacity={0.85}
-          >
-            {c.icon && <Ionicons name={c.icon} size={17} color={active ? '#fff' : c.color} />}
-            <FitText style={[styles.chipText, { color: active ? '#fff' : colors.text }]}>{t(c.tKey)}</FitText>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
   );
 }
 
@@ -262,7 +235,8 @@ export default function MapScreen({ route, navigation }) {
     const hasRoute = routePlacesRef.current.length > 0
       || route?.params?.routeData?.places?.length > 0
       || route?.params?.destination != null
-      || route?.params?.focus != null;
+      || route?.params?.focus != null
+      || route?.params?.showPlaces != null;
     if (hasRoute) return;
 
     const loc = userLocationRef.current;
@@ -310,6 +284,35 @@ export default function MapScreen({ route, navigation }) {
       showPlace(place);
     }
   }, [route?.params?.focus]);
+
+  // Lista que viene de Explorar ("Ver en mapa"): se muestran esos lugares con
+  // el mismo filtro de categoría, encuadrados en pantalla
+  useEffect(() => {
+    const list = route?.params?.showPlaces;
+    if (!list) return;
+    navigation.setParams({ showPlaces: null, showCategory: null });
+    const withCoords = list.filter((p) => p.lat != null && p.lng != null);
+    if (withCoords.length === 0) return;
+    showPlaceList(withCoords, route?.params?.showCategory ?? 'all');
+  }, [route?.params?.showPlaces]);
+
+  // Pestaña desde la que se llegó al mapa, si fue desde otra. Se olvida al
+  // salir de la pestaña Mapa, para que el botón no quede colgado la próxima vez
+  const returnTo = route?.params?.returnTo ?? null;
+  useEffect(() => {
+    const tabNavigation = navigation.getParent();
+    if (!tabNavigation) return undefined;
+    return tabNavigation.addListener('blur', () => {
+      if (route?.params?.returnTo) navigation.setParams({ returnTo: null });
+    });
+  }, [navigation, route?.params?.returnTo]);
+
+  const goBackToOrigin = () => {
+    // Igual que con el botón Atrás: la ruta o el destino no quedan en el mapa
+    if (routePlacesRef.current.length > 0) clearRouteRef.current();
+    navigation.setParams({ returnTo: null });
+    navigation.navigate(returnTo);
+  };
 
   // Botón Atrás de Android: primero cierra la tarjeta del lugar o pliega el
   // panel de la ruta; recién después deja que la navegación siga su curso. Si
@@ -518,6 +521,33 @@ export default function MapScreen({ route, navigation }) {
     fetchNearby(place.lat, place.lng, NEARBY_RADIUS, place);
   };
 
+  // Deja el mapa con exactamente estos lugares (sin ruta ni destino)
+  const showPlaceList = (list, category) => {
+    routeRequestRef.current++;
+    nearbyRequestRef.current++;
+    lastLoadedRouteRef.current = null;
+    setLoading(false);
+    setRoutePolyline([]);
+    setRoutePlaces([]);
+    setCurrentRouteData(null);
+    setDestination(null);
+    setDestinationInfo(null);
+    setPendingArea(null);
+    setSelectedPlace(null);
+    navigation.setParams({ routeData: null });
+    setCategoryFilter(category);
+    setPlaces(list);
+    if (list.length === 1) {
+      const only = { latitude: list[0].lat, longitude: list[0].lng, latitudeDelta: 0.01, longitudeDelta: 0.01 };
+      setTimeout(() => {
+        mapRef.current?.invalidateSize();
+        mapRef.current?.animateToRegion(only, 500);
+      }, 300);
+    } else {
+      fitTo(list);
+    }
+  };
+
   const focusPlace = (place) => {
     setSelectedPlace(place);
     mapRef.current?.animateToRegion({
@@ -560,6 +590,7 @@ export default function MapScreen({ route, navigation }) {
       style={[styles.locateBtn, { backgroundColor: colors.mapSearchBg }]}
       onPress={centerOnUser}
       disabled={locating}
+      accessibilityLabel={t('center_on_me')}
     >
       {locating
         ? <ActivityIndicator size="small" color="#E8611A" />
@@ -585,16 +616,33 @@ export default function MapScreen({ route, navigation }) {
       />
 
       <SafeAreaView edges={['top']} style={styles.searchWrapper} pointerEvents="box-none">
-        <TouchableOpacity
-          style={[styles.searchRow, { backgroundColor: colors.mapSearchBg }]}
-          onPress={() => navigation.navigate('MapSearch')}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="search" size={18} color={colors.placeholder} style={{ marginRight: 8 }} />
-          <Text style={[styles.searchPlaceholder, { color: colors.placeholder }]}>{t('search_placeholder')}</Text>
-        </TouchableOpacity>
+        <View style={styles.topRow}>
+          {/* Se llegó desde otra pestaña (p. ej. "Cómo llegar" en Inicio): se
+              ofrece volver ahí, porque la pestaña resaltada cambió sola */}
+          {returnTo && (
+            <TouchableOpacity
+              style={[styles.backPill, { backgroundColor: colors.mapSearchBg }]}
+              onPress={goBackToOrigin}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Ionicons name="arrow-back" size={18} color="#E8611A" />
+              <FitText style={[styles.backPillText, { color: colors.text }]}>{t('back')}</FitText>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.searchRow, { backgroundColor: colors.mapSearchBg }]}
+            onPress={() => navigation.navigate('MapSearch')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="search" size={18} color={colors.placeholder} style={{ marginRight: 8 }} />
+            <Text style={[styles.searchPlaceholder, { color: colors.placeholder }]} numberOfLines={1}>{t('search_placeholder')}</Text>
+          </TouchableOpacity>
+        </View>
 
-        {!showingRoute && <CategoryChips value={categoryFilter} onChange={changeCategory} />}
+        {!showingRoute && (
+          <CategoryChips value={categoryFilter} onChange={changeCategory} background={colors.mapSearchBg} floating />
+        )}
 
         <View style={styles.topCenter} pointerEvents="box-none">
           {loading ? (
@@ -673,11 +721,31 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0, left: 0, right: 0,
   },
-  searchRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 16,
     marginTop: 10,
+    gap: 8,
+  },
+  backPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  backPillText: { fontSize: 15, fontWeight: '600' },
+  searchRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: 24,
     paddingHorizontal: 14,
     height: 44,
@@ -692,14 +760,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
-  chips: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, gap: 8 },
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    borderRadius: 20, paddingVertical: 9, paddingHorizontal: 15,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.12, shadowRadius: 3, elevation: 3,
-  },
-  chipText: { fontSize: 15, fontWeight: '600' },
 
   topCenter: { alignItems: 'center', marginTop: 8 },
   loadingPill: { borderRadius: 20, padding: 8, elevation: 4 },

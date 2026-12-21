@@ -27,7 +27,7 @@ import { MODAL_MAX_WIDTH, CONTENT_MAX_WIDTH, centeredContent } from '../layout';
 
 // Las pestañas de lugares sólo muestran lo que está a esta distancia (en
 // metros) de la ubicación del usuario
-const NEARBY_RADIUS = 3000;
+const NEARBY_RADIUS = 2000;
 
 // Todas las tarjetas de la lista miden lo mismo: la foto/mapa fija más un cuerpo
 // con alto mínimo. El mínimo tiene aire de sobra sobre las 4 líneas del caso más
@@ -120,6 +120,7 @@ function RouteCard({ item, navigation, t, language, onDelete }) {
             style={styles.routeCardAction}
             onPress={() => onDelete(item.id)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel={t('delete')}
           >
             <Ionicons name="trash-outline" size={19} color="#E8344E" />
           </TouchableOpacity>
@@ -339,6 +340,10 @@ export default function HomeScreen({ navigation }) {
     await removeUserRoute(deleteModalId);
   };
 
+  // Tocar la pestaña que ya está activa vuelve al principio de la lista
+  const listRef = useRef(null);
+  const scrollToTop = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
+
   const isUserTab = activeCategory === 'routes' && routeSubTab === 'user';
   const isPlacesTab = activeCategory !== 'routes';
   const listData = isUserTab ? userRoutes : items;
@@ -402,7 +407,7 @@ export default function HomeScreen({ navigation }) {
             <TouchableOpacity
               key={cat.key}
               style={[styles.tab, { width: contentWidth / CATEGORIES.length }]}
-              onPress={() => setActiveCategory(cat.key)}
+              onPress={() => (active ? scrollToTop() : setActiveCategory(cat.key))}
             >
               <Ionicons name={cat.icon} size={22} color={active ? '#E8611A' : colors.textSub} />
               <Text style={[styles.tabLabel, { color: active ? '#E8611A' : colors.textSub, fontSize: tabFontSize }, active && styles.tabLabelActive]}>
@@ -427,7 +432,7 @@ export default function HomeScreen({ navigation }) {
               <TouchableOpacity
                 key={tab.key}
                 style={styles.routeSubTab}
-                onPress={() => setRouteSubTab(tab.key)}
+                onPress={() => (active ? scrollToTop() : setRouteSubTab(tab.key))}
               >
                 <Text style={[styles.routeSubTabText, { color: active ? '#E8611A' : colors.textSub }, active && styles.routeSubTabTextActive]}>
                   {tab.label}
@@ -443,6 +448,7 @@ export default function HomeScreen({ navigation }) {
         ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
         : (
           <FlatList
+            ref={listRef}
             data={listData}
             keyExtractor={(item) => String(item.id)}
             renderItem={renderItem}

@@ -1,14 +1,17 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import {
   View, TextInput, FlatList,
-  TouchableOpacity, StyleSheet, ActivityIndicator, useWindowDimensions,
+  TouchableOpacity, StyleSheet, ActivityIndicator,
 } from 'react-native';
-import Text, { FitText } from '../components/AppText';
+import Text, { FitText, IconLabel } from '../components/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PlacePhoto from '../components/PlacePhoto';
+import CategoryChips from '../components/CategoryChips';
+import LocationNotice from '../components/LocationNotice';
+import { BASE_URL, apiFetch } from '../config';
 import { usePlaceSearch } from '../search';
-import { formatDistance } from '../place';
+import { formatKm } from '../format';
 import { haversineMeters } from '../osrm';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
@@ -17,65 +20,248 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { centeredContent } from '../layout';
 
-// Búsqueda de lugares, la misma desde Inicio y desde el Mapa
-export default function SearchScreen({ navigation }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const { location, hasFix } = useLocation();
-  const { query, setQuery, results: items, loading, searched, tooShort, clear } = usePlaceSearch();
-  const inputRef = useRef(null);
-  // En pantallas angostas el botón va sin texto, o no entra el nombre del lugar
-  const compact = useWindowDimensions().width < 360;
+// Al abrir se precargan los lugares a esta distancia (lo mismo que Inicio).
+// Al tocar un filtro se cargan todos: el backend devuelve los ~1200 lugares en
+// unos 60 KB comprimidos y ~0,2 s, así que conviene pedirlos de una vez y
+// filtrar acá (cambiar de categoría es instantáneo) en vez de por tandas.
+const NEARBY_RADIUS = 2000;
+// Radio que cubre todos los lugares cargados (el más lejano está a ~14 km)
+const ALL_RADIUS = 50000;
 
+// Tandas de dibujo de la lista: con ~1200 filas se dibujan de a poco mientras
+// se scrollea, así la primera pantalla aparece sin esperar a las demás
+const LIST_INITIAL = 10;
+const LIST_BATCH = 10;
+
+// "Ver en mapa" lleva como mucho esta cantidad de lugares (los más cercanos):
+// con más, los marcadores se tapan entre sí y el mapa se pone lento
+const MAP_MAX_PLACES = 200;
+
+
+// Distancia corta para destacar en cada fila: "350 m" o "2,4 km"
+function formatShortDistance(meters, language) {
+  if (meters == null) return null;
+  return meters < 1000 ? `${Math.round(meters)} m` : formatKm(meters, language);
+}
+
+// Explorar: listado de lugares con filtro por categoría, orden y búsqueda por
+// nombre. Es la misma pantalla desde Inicio y desde el Mapa.
+export default function SearchScreen({ navigation, route }) {
+  const { t, language } = useTranslation();
+  const { colors } = useTheme();
+  const { location, ready: locationReady, hasFix } = useLocation();
+  const { query, setQuery, results: searchResults, loading: searching, searched, tooShort, clear } = usePlaceSearch();
+  const inputRef = useRef(null);
+
+  // "Ver la lista completa" de Inicio abre Explorar con la categoría elegida y
+  // ya con todos los lugares
+  const initialCategory = route?.params?.category ?? null;
+  const [category, setCategory] = useState(initialCategory ?? 'all');
+  // 'nearby': sólo los cercanos (al abrir). 'all': todos (al tocar un filtro)
+  const [scope, setScope] = useState(initialCategory ? 'all' : 'nearby');
+  const [sort, setSort] = useState('near');
+  const [places, setPlaces] = useState({ nearby: null, all: null });
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesError, setPlacesError] = useState(false);
+  const requestIdRef = useRef(0);
+
+  const isSearching = !tooShort;
+
+  // Sólo se abre el teclado si se entró a buscar; si se llegó desde "Ver la
+  // lista completa" lo primero es la lista
   useEffect(() => {
+    if (initialCategory) return undefined;
     const timeout = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(timeout);
   }, []);
 
+  // Si la ubicación cambia, las distancias guardadas ya no sirven
+  useEffect(() => {
+    setPlaces({ nearby: null, all: null });
+  }, [location.latitude, location.longitude]);
+
+  const loadPlaces = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    setPlacesLoading(true);
+    setPlacesError(false);
+    const radius = scope === 'all' ? ALL_RADIUS : NEARBY_RADIUS;
+    try {
+      const res = await apiFetch(
+        `${BASE_URL}/places/nearby?lat=${location.latitude}&lng=${location.longitude}&radius=${radius}`,
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (requestId !== requestIdRef.current) return;
+      const list = Array.isArray(json)
+        ? json.filter((p) => p.distance_meters == null || p.distance_meters <= radius)
+        : [];
+      setPlaces((prev) => ({ ...prev, [scope]: list }));
+    } catch {
+      if (requestId !== requestIdRef.current) return;
+      setPlacesError(true);
+    } finally {
+      if (requestId === requestIdRef.current) setPlacesLoading(false);
+    }
+  }, [scope, location.latitude, location.longitude]);
+
+  // Se pide recién con la ubicación resuelta (o descartada), y una sola vez
+  // por alcance: después cambiar de filtro no vuelve a ir al backend
+  useEffect(() => {
+    if (locationReady && places[scope] == null && !isSearching) loadPlaces();
+  }, [locationReady, scope, places, isSearching, loadPlaces]);
+
+  // Tocar cualquier filtro (también "Todos") pasa a mostrar todos los lugares
+  const changeCategory = (key) => {
+    setCategory(key);
+    setScope('all');
+  };
+
+  // Distancia de cada lugar: la del backend en los cercanos; en los resultados
+  // de búsqueda no viene y se calcula (desde el centro si no hay ubicación)
+  const withDistance = useCallback((p) => {
+    if (p.distance_meters != null || p.lat == null || p.lng == null) return p;
+    return { ...p, distance_meters: haversineMeters(location.latitude, location.longitude, p.lat, p.lng) };
+  }, [location.latitude, location.longitude]);
+
+  // El backend no filtra la búsqueda por categoría: se filtra acá
+  const searchMatches = useMemo(() => searchResults.map(withDistance), [searchResults, withDistance]);
+  const searchFiltered = useMemo(
+    () => (category === 'all' ? searchMatches : searchMatches.filter((p) => p.category === category)),
+    [searchMatches, category],
+  );
+
+  const browseFiltered = useMemo(() => {
+    const list = places[scope] ?? [];
+    return category === 'all' ? list : list.filter((p) => p.category === category);
+  }, [places, scope, category]);
+
+  const items = useMemo(() => {
+    const list = [...(isSearching ? searchFiltered : browseFiltered)];
+    if (sort === 'name') {
+      list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', language));
+    } else {
+      list.sort((a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity));
+    }
+    return list;
+  }, [isSearching, searchFiltered, browseFiltered, sort, language]);
+
+  const loading = isSearching ? (searching || !searched) : (placesLoading || !locationReady || places[scope] == null);
+  const showSpinner = loading && items.length === 0 && !(!isSearching && placesError);
+
+  const openOnMap = () => {
+    const nearest = [...items]
+      .filter((p) => p.lat != null && p.lng != null)
+      .sort((a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity))
+      .slice(0, MAP_MAX_PLACES);
+    if (nearest.length === 0) return;
+    goToMap(navigation, { showPlaces: nearest, showCategory: category });
+  };
+
   const renderItem = ({ item }) => {
-    const category = getCategory(item.category);
-    const hasCoords = item.lat != null && item.lng != null;
-    // La búsqueda no trae distancia: se calcula, pero sólo con ubicación real
-    const distance = hasFix && hasCoords
-      ? formatDistance(haversineMeters(location.latitude, location.longitude, item.lat, item.lng), t)
-      : null;
-    const meta = [category.tKey && t(category.tKey), distance].filter(Boolean).join('  ·  ');
+    const itemCategory = getCategory(item.category);
+    // Sin ubicación real la distancia sería desde el centro: no se muestra
+    const distance = hasFix ? formatShortDistance(item.distance_meters, language) : null;
 
     return (
       <TouchableOpacity
         style={[styles.item, { borderBottomColor: colors.border }]}
         onPress={() => navigation.navigate('PlaceDetail', { place: item })}
-        activeOpacity={0.75}
+        activeOpacity={0.7}
       >
-        <PlacePhoto item={item} style={styles.itemPhoto} iconSize={22} />
+        <PlacePhoto item={item} style={styles.itemPhoto} iconSize={26} />
         <View style={styles.itemInfo}>
           <Text style={[styles.itemName, { color: colors.text }]} numberOfLines={2}>{item.name}</Text>
-          {meta ? (
-            <Text style={[styles.itemMeta, { color: colors.textSub }]} numberOfLines={2}>{meta}</Text>
-          ) : null}
+          {itemCategory.tKey && (
+            <View style={styles.itemCategory}>
+              <Ionicons name={itemCategory.icon} size={15} color={itemCategory.color} />
+              <Text style={[styles.itemMeta, { color: colors.textSub }]} numberOfLines={1}>{t(itemCategory.tKey)}</Text>
+            </View>
+          )}
           {item.address && (
             <Text style={[styles.itemMeta, { color: colors.textSub }]} numberOfLines={1}>{item.address}</Text>
           )}
         </View>
-        {hasCoords && (
-          <TouchableOpacity
-            style={styles.dirBtn}
-            accessibilityLabel={t('directions')}
-            onPress={() => goToMap(navigation, { destination: item })}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="navigate" size={13} color="#fff" />
-            {!compact && <FitText style={styles.dirBtnText}>{t('directions')}</FitText>}
-          </TouchableOpacity>
+        {distance && (
+          <View style={styles.distance}>
+            <FitText style={styles.distanceText} numberOfLines={1}>{distance}</FitText>
+          </View>
         )}
       </TouchableOpacity>
     );
   };
 
+  const countText = isSearching
+    ? t(items.length === 1 ? 'count_results_one' : 'count_results', { n: items.length })
+    : scope === 'nearby'
+      ? t(items.length === 1 ? 'count_within_one' : 'count_within', { n: items.length, d: `${NEARBY_RADIUS / 1000} km` })
+      : t(items.length === 1 ? 'count_places_one' : 'places_count', { n: items.length });
+
+  const sortOptions = [
+    { key: 'near', label: t('sort_nearest') },
+    { key: 'name', label: t('sort_name') },
+  ];
+
+  const listHeader = (
+    <View>
+      <LocationNotice style={styles.locationNotice} />
+      {items.length > 0 && (
+        <Text style={[styles.count, { color: colors.textSub }]}>{countText}</Text>
+      )}
+    </View>
+  );
+
+  // Con texto escrito, "Sin resultados" puede deberse sólo al filtro: entonces
+  // se ofrece buscar en todas las categorías
+  const renderEmpty = () => {
+    if (isSearching) {
+      if (!searched) return null;
+      const hiddenByFilter = category !== 'all' && searchMatches.length > 0;
+      return (
+        <View style={styles.empty}>
+          <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('no_results_short')}</Text>
+          {hiddenByFilter && (
+            <TouchableOpacity style={styles.emptyBtn} onPress={() => setCategory('all')} activeOpacity={0.85}>
+              <FitText style={styles.emptyBtnText}>{t('search_all_categories')}</FitText>
+            </TouchableOpacity>
+          )}
+        </View>
+      );
+    }
+    if (placesError) {
+      return (
+        <View style={styles.empty}>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('error_title')}</Text>
+          <Text style={[styles.emptyText, { color: colors.textSub, marginTop: 6 }]}>{t('error_subtitle')}</Text>
+          <TouchableOpacity style={styles.emptyBtn} onPress={loadPlaces} activeOpacity={0.85}>
+            <FitText style={styles.emptyBtnText}>{t('retry')}</FitText>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.empty}>
+        <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('no_results')}</Text>
+      </View>
+    );
+  };
+
+  // Al final de los cercanos se ofrece ver todos
+  const listFooter = !isSearching && scope === 'nearby' && !placesError && !loading ? (
+    <TouchableOpacity
+      style={[styles.moreBtn, { borderColor: colors.borderMid }]}
+      onPress={() => setScope('all')}
+      activeOpacity={0.8}
+    >
+      <IconLabel icon="list-outline" style={[styles.moreBtnText, { color: colors.text }]}>
+        {t('see_all_places')}
+      </IconLabel>
+    </TouchableOpacity>
+  ) : null;
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]} edges={['top']}>
       <View style={[styles.header, { backgroundColor: colors.surface }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel={t('back')}>
           <Ionicons name="arrow-back" size={22} color={colors.backIcon} />
         </TouchableOpacity>
         <TextInput
@@ -92,13 +278,49 @@ export default function SearchScreen({ navigation }) {
           <ActivityIndicator size="small" color="#E8611A" style={styles.headerSpinner} />
         )}
         {query.length > 0 && (
-          <TouchableOpacity onPress={clear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={clear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('clear_search')}>
             <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
 
-      {loading && items.length === 0
+      <View>
+        <CategoryChips value={category} onChange={changeCategory} style={styles.chips} />
+      </View>
+
+      <View style={styles.toolbar}>
+        <View style={[styles.segment, { borderColor: colors.borderMid }]}>
+          {sortOptions.map((o) => {
+            const active = sort === o.key;
+            return (
+              <TouchableOpacity
+                key={o.key}
+                style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                onPress={() => setSort(o.key)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <FitText style={[styles.segmentText, { color: active ? '#fff' : colors.textSub }]}>{o.label}</FitText>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View style={{ flex: 1 }} />
+        <TouchableOpacity
+          style={[styles.mapBtn, { borderColor: colors.borderMid }]}
+          onPress={openOnMap}
+          disabled={items.length === 0}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="map-outline" size={16} color={items.length === 0 ? colors.textMuted : '#E8611A'} />
+          <FitText style={[styles.mapBtnText, { color: items.length === 0 ? colors.textMuted : colors.text }]}>
+            {t('view_on_map')}
+          </FitText>
+        </TouchableOpacity>
+      </View>
+
+      {showSpinner
         ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
         : (
           <FlatList
@@ -106,14 +328,15 @@ export default function SearchScreen({ navigation }) {
             keyExtractor={(item) => String(item.id)}
             renderItem={renderItem}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={styles.list}
-            ListEmptyComponent={
-              query.trim() && tooShort
-                ? <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('search_min_chars')}</Text>
-                : searched
-                  ? <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('no_results_short')}</Text>
-                  : null
-            }
+            ListHeaderComponent={listHeader}
+            ListEmptyComponent={renderEmpty}
+            ListFooterComponent={listFooter}
+            initialNumToRender={LIST_INITIAL}
+            maxToRenderPerBatch={LIST_BATCH}
+            windowSize={9}
+            removeClippedSubviews
           />
         )
       }
@@ -125,26 +348,53 @@ const styles = StyleSheet.create({
   container: { flex: 1, ...centeredContent },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    marginHorizontal: 12, marginTop: 10, marginBottom: 8,
+    marginHorizontal: 12, marginTop: 10,
     borderRadius: 24, paddingHorizontal: 12, height: 44,
   },
   backBtn: { marginRight: 6 },
   headerSpinner: { marginRight: 8 },
   input: { flex: 1, fontSize: 15 },
-  list: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 20 },
+  chips: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 2 },
+  toolbar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4,
+  },
+  segment: {
+    flexDirection: 'row', borderWidth: 1, borderRadius: 18, padding: 2,
+  },
+  segmentBtn: { borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },
+  segmentBtnActive: { backgroundColor: '#E8611A' },
+  segmentText: { fontSize: 13, fontWeight: '600' },
+  mapBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    borderWidth: 1, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 12,
+  },
+  mapBtnText: { fontSize: 13, fontWeight: '600' },
+  list: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 20 },
+  locationNotice: { marginTop: 8 },
+  count: { fontSize: 12, marginTop: 8, marginBottom: 2 },
   item: {
     flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 8,
+    paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12,
   },
-  itemPhoto: { width: 52, height: 52, borderRadius: 10, flexShrink: 0 },
+  itemPhoto: { width: 64, height: 64, borderRadius: 12, flexShrink: 0 },
   itemInfo: { flex: 1 },
-  itemName: { fontSize: 15, fontWeight: '500' },
-  itemMeta: { fontSize: 12, marginTop: 2 },
-  dirBtn: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#E8611A', borderRadius: 16,
-    paddingVertical: 7, paddingHorizontal: 8, gap: 2, flexShrink: 0,
+  itemName: { fontSize: 17, fontWeight: '600' },
+  itemCategory: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
+  itemMeta: { fontSize: 14, marginTop: 2, flexShrink: 1 },
+  distance: { alignItems: 'center', flexShrink: 0, minWidth: 62 },
+  distanceText: { color: '#E8611A', fontSize: 17, fontWeight: '700' },
+  empty: { alignItems: 'center', marginTop: 50, paddingHorizontal: 24 },
+  emptyTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  emptyText: { textAlign: 'center', fontSize: 14 },
+  emptyBtn: {
+    marginTop: 16, backgroundColor: '#E8611A', borderRadius: 20,
+    paddingVertical: 10, paddingHorizontal: 18,
   },
-  dirBtnText: { color: '#fff', fontSize: 12, fontWeight: '500' },
-  emptyText: { textAlign: 'center', marginTop: 60, fontSize: 14 },
+  emptyBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  moreBtn: {
+    marginTop: 16, borderWidth: 1, borderRadius: 20,
+    paddingVertical: 10, paddingHorizontal: 16,
+  },
+  moreBtnText: { fontSize: 14, fontWeight: '500' },
 });

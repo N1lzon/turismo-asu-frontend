@@ -163,7 +163,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <SafeAreaView edges={['top']} style={{ backgroundColor: colors.bg }}>
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn} accessibilityLabel={t('back')}>
             <Ionicons name="arrow-back" size={22} color={colors.backIcon} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>{place.name}</Text>

@@ -107,6 +107,8 @@ export default function RouteEditorScreen({ route, navigation }) {
 
   const existingRouteId   = route?.params?.existingRouteId   ?? null;
   const existingRouteName = route?.params?.existingRouteName ?? '';
+  // Pestaña desde la que se abrió el editor, para que el mapa ofrezca volver
+  const returnTo          = route?.params?.returnTo          ?? null;
 
   const {
     query, setQuery, results: searchResults, loading, searched, tooShort, clear: clearSearch,
@@ -245,7 +247,7 @@ export default function RouteEditorScreen({ route, navigation }) {
     ToastAndroid.show(t('route_saved'), ToastAndroid.SHORT);
     leavingRef.current = true;
     // El mapa (debajo en el stack) pasa a mostrar la versión recién guardada
-    navigation.popTo('Map', { routeData: saved });
+    navigation.popTo('Map', { routeData: saved, returnTo });
   };
 
   // Muestra la ruta en el mapa sin guardarla
@@ -257,7 +259,7 @@ export default function RouteEditorScreen({ route, navigation }) {
       ? { id: existingRouteId, name: existingRouteName, places: routePlaces, is_preset: false }
       : { id: Date.now(), name: t('new_route'), places: routePlaces, is_preset: false, is_draft: true };
     leavingRef.current = true;
-    navigation.popTo('Map', { routeData });
+    navigation.popTo('Map', { routeData, returnTo });
   };
 
   return (
@@ -265,7 +267,11 @@ export default function RouteEditorScreen({ route, navigation }) {
 
       {/* Cabecera */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn}>
+        <TouchableOpacity
+          onPress={() => (returnTo ? navigation.popTo('Map', { returnTo }) : navigation.goBack())}
+          style={styles.headerBtn}
+          accessibilityLabel={t('back')}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.backIcon} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.text }]}>
@@ -292,7 +298,7 @@ export default function RouteEditorScreen({ route, navigation }) {
           <ActivityIndicator size="small" color="#E8611A" style={{ marginRight: 8 }} />
         )}
         {query.length > 0 && (
-          <TouchableOpacity onPress={clearSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={clearSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('clear_search')}>
             <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}

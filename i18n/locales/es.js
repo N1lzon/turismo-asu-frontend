@@ -2,7 +2,7 @@ export default {
   // Tabs
   tab_home: 'Inicio',
   tab_map: 'Mapa',
-  tab_options: 'Opciones',
+  tab_options: 'Ajustes',
 
   // Categorías
   cat_gastronomy: 'Gastronomía',
@@ -163,4 +163,21 @@ export default {
   search_this_area: 'Buscar en esta zona',
   all_categories: 'Todos',
   load_farther: 'Ver lugares hasta {{d}}',
+
+  // Explorar
+  sort_nearest: 'Más cercanos',
+  sort_name: 'A–Z',
+  count_within: '{{n}} lugares a menos de {{d}}',
+  count_within_one: '1 lugar a menos de {{d}}',
+  count_results: '{{n}} resultados',
+  count_results_one: '1 resultado',
+  search_all_categories: 'Buscar en todas las categorías',
+
+  // Botones solo-ícono (lectores de pantalla) y volver
+  back: 'Volver',
+  close: 'Cerrar',
+  clear_search: 'Borrar búsqueda',
+  center_on_me: 'Centrar en mi ubicación',
+  count_places_one: '1 lugar',
+  see_all_places: 'Ver todos los lugares',
 };

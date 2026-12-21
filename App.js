@@ -28,7 +28,7 @@ const Stack = createNativeStackNavigator();
 const TAB_ICONS = {
   Inicio:   ['home',    'home-outline'   ],
   Mapa:     ['map',     'map-outline'    ],
-  Opciones: ['options', 'options-outline'],
+  Opciones: ['settings', 'settings-outline'],
 };
 
 function HomeStack() {
