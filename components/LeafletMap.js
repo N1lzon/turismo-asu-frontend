@@ -67,6 +67,9 @@ function buildHtml(isDark, lat, lng, zoom, interactive) {
 html,body,#map{width:100%;height:100%;overflow:hidden}
 html,body,#map{background:${MAP_BG_LIGHT}}
 body.dark,body.dark #map{background:${MAP_BG_DARK}}
+/* Crédito chico y discreto, legible en ambos temas */
+.leaflet-control-attribution{font:10px/1.4 sans-serif;padding:1px 5px;background:rgba(255,255,255,.75)!important;color:#555}
+body.dark .leaflet-control-attribution{background:rgba(0,0,0,.6)!important;color:#bbb}
 body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6)}
 </style>
 </head>
@@ -75,7 +78,9 @@ body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) 
 <script>${LEAFLET_JS}</script>
 <script>
 var map=L.map('map',{zoomControl:false,attributionControl:false${mapOpts}});
-L.tileLayer('${TILE_URL}',{maxZoom:19}).addTo(map);
+// Crédito que exige la licencia de OpenStreetMap (ODbL), en todos los mapas
+L.control.attribution({prefix:false,position:'bottomleft'}).addTo(map);
+L.tileLayer('${TILE_URL}',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 map.setView([${lat},${lng}],${zoom});
 
 var markersMap={};

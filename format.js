@@ -5,6 +5,12 @@ export function formatKm(meters, language) {
   return `${language === 'en' ? km : km.replace('.', ',')} km`;
 }
 
+// Distancia corta: "350 m" o "2,4 km"
+export function formatShortDistance(meters, language) {
+  if (meters == null) return null;
+  return meters < 1000 ? `${Math.round(meters)} m` : formatKm(meters, language);
+}
+
 // Formatea segundos como "8 min" o "1 h 25 min"
 export function formatDuration(seconds, t) {
   if (seconds == null) return null;

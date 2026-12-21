@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { BASE_URL, apiFetch } from '../config';
 import { fetchRouteOrStraight, haversineMeters, walkingSeconds } from '../osrm';
-import { formatKm, formatDuration } from '../format';
+import { formatShortDistance, formatDuration } from '../format';
 import { isOpen, formatTodayHours, formatDistance } from '../place';
 import { getCategory } from '../category';
 import { useTranslation } from '../i18n';
@@ -47,11 +47,11 @@ function distanceFromUser(place, userLoc) {
 
 // Tarjeta inferior con el lugar tocado en el mapa
 function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { colors } = useTheme();
   const open = isOpen(place);
   const hours = formatTodayHours(place, t);
-  const distance = formatDistance(distanceFromUser(place, userLoc), t);
+  const distance = formatDistance(distanceFromUser(place, userLoc), t, language);
   const meta = [hours, distance].filter(Boolean).join('  ·  ');
 
   return (
@@ -61,7 +61,7 @@ function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) 
         <View style={styles.previewInfo}>
           <Text style={[styles.previewName, { color: colors.text }]} numberOfLines={2}>{place.name}</Text>
           {open !== null && (
-            <Text style={[styles.previewStatus, { color: open ? '#E8611A' : colors.closedColor }]}>
+            <Text style={[styles.previewStatus, { color: open ? colors.openColor : colors.closedColor }]}>
               {open ? t('open_status') : t('closed_status')}
             </Text>
           )}
@@ -133,7 +133,7 @@ function DestinationCard({ place, info, fromCenter, onClose, onDetails, onOpenMa
 
       {info ? (
         <View style={styles.destStats}>
-          <FitText style={[styles.destDistance, { color: colors.text }]}>{formatKm(info.distanceMeters, language)}</FitText>
+          <FitText style={[styles.destDistance, { color: colors.text }]}>{formatShortDistance(info.distanceMeters, language)}</FitText>
           {walk && (
             <View style={styles.destStat}>
               <Ionicons name="walk" size={16} color={colors.textSub} />

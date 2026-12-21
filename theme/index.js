@@ -21,7 +21,8 @@ export const lightColors = {
   noMapBg: '#f5f5f5',
   noMapText: '#bbbbbb',
   backIcon: '#333333',
-  closedColor: '#999999',
+  openColor: '#22A55A',
+  closedColor: '#E8344E',
   chevron: '#cccccc',
 };
 
@@ -44,7 +45,8 @@ export const darkColors = {
   noMapBg: '#161616',
   noMapText: '#555555',
   backIcon: '#e0e0e0',
-  closedColor: '#777777',
+  openColor: '#3CC46F',
+  closedColor: '#F0566B',
   chevron: '#505050',
 };
 

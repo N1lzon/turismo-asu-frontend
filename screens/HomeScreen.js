@@ -39,8 +39,8 @@ const CARD_HEIGHT = CARD_IMAGE_HEIGHT + CARD_BODY_MIN_HEIGHT;
 
 const CATEGORIES = [
   { tKey: 'cat_gastronomy', key: 'gastronomia', icon: 'restaurant-outline' },
-  { tKey: 'cat_places',     key: 'lugares',     icon: 'location-outline'   },
-  { tKey: 'cat_lodging',    key: 'hoteles',     icon: 'business-outline'   },
+  { tKey: 'cat_places',     key: 'lugares',     icon: 'business-outline'   },
+  { tKey: 'cat_lodging',    key: 'hoteles',     icon: 'bed-outline'        },
   { tKey: 'cat_routes',     key: 'routes',      icon: 'map-outline'        },
 ];
 
@@ -158,7 +158,7 @@ function UserRoutesEmpty({ navigation, t }) {
 
 // Memoizada: la lista puede tener cientos de tarjetas y no deben re-renderizarse
 // todas por cambios que no las afectan
-const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
+const PlaceCard = memo(function PlaceCard({ item, navigation, t, language }) {
   const { colors } = useTheme();
   const open = isOpen(item);
   const todayHours = formatCardHours(item, t);
@@ -176,7 +176,7 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
           {open !== null && (
-            <Text style={[styles.cardStatus, styles.cardOpenStatus, { color: open ? '#22A55A' : '#E8344E' }]}>
+            <Text style={[styles.cardStatus, styles.cardOpenStatus, { color: open ? colors.openColor : colors.closedColor }]}>
               {open ? t('open_status') : t('closed_status')}
             </Text>
           )}
@@ -184,7 +184,7 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t }) {
             <Text style={[styles.cardMeta, { color: colors.textSub }]}>{todayHours}</Text>
           )}
           {item.distance_meters != null && (
-            <Text style={[styles.cardMeta, { color: colors.textSub }]}>{formatDistance(item.distance_meters, t)}</Text>
+            <Text style={[styles.cardMeta, { color: colors.textSub }]}>{formatDistance(item.distance_meters, t, language)}</Text>
           )}
         </View>
         <TouchableOpacity
@@ -385,7 +385,7 @@ export default function HomeScreen({ navigation }) {
         />
       );
     }
-    return <PlaceCard item={item} navigation={navigation} t={t} />;
+    return <PlaceCard item={item} navigation={navigation} t={t} language={language} />;
   }, [activeCategory, isUserTab, navigation, t, language]);
 
   return (

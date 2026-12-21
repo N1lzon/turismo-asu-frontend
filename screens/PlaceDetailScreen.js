@@ -88,7 +88,7 @@ function AddToRouteModal({ visible, onClose, onNewRoute, onPickRoute, routes, co
 }
 
 export default function PlaceDetailScreen({ route, navigation }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { colors, isDark } = useTheme();
   const { location, hasFix } = useLocation();
 
@@ -120,7 +120,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
   const distanceMeters = !hasFix || !hasMap
     ? null
     : place.distance_meters ?? haversineMeters(location.latitude, location.longitude, place.lat, place.lng);
-  const distance = formatDistance(distanceMeters, t);
+  const distance = formatDistance(distanceMeters, t, language);
 
   const weekly = place.opening_hours ? getWeeklyHours(place, t) : null;
   // Si abre 24 horas todos los días no tiene sentido listar los siete
@@ -188,7 +188,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
           {(open !== null || todayHours) && (
             <Text style={[styles.statusLine, { color: colors.textSub }]}>
               {open !== null && (
-                <Text style={{ color: open ? '#E8611A' : colors.closedColor, fontWeight: '600' }}>
+                <Text style={{ color: open ? colors.openColor : colors.closedColor, fontWeight: '600' }}>
                   {open ? t('open_status') : t('closed_status')}
                 </Text>
               )}

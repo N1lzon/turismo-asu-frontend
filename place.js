@@ -1,12 +1,17 @@
 // Utilidades compartidas para lugares y eventos (horarios, fotos, distancias)
+import { formatShortDistance } from './format';
 
 // Las claves de opening_hours vienen en español desde el backend
 const DAYS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const CLOSED = 'Cerrado';
 const ALL_DAY = '24 horas';
 
+// Si el lugar tiene horario cargado, un día que no figura es un día cerrado
+// (el backend sólo guarda los días que abre). Sin horario: null, no se sabe.
 function hoursForDay(place, dayIndex) {
-  return place.opening_hours?.[DAYS_ES[dayIndex]]?.trim() ?? null;
+  const hours = place.opening_hours;
+  if (!hours || typeof hours !== 'object' || Object.keys(hours).length === 0) return null;
+  return hours[DAYS_ES[dayIndex]]?.trim() || CLOSED;
 }
 
 // "HH:MM - HH:MM" -> { open, close } en minutos desde medianoche, o null
@@ -99,11 +104,10 @@ export function getPhoto(item) {
   return null;
 }
 
-export function formatDistance(meters, t) {
-  if (meters == null) return null;
-  return meters < 1000
-    ? t('dist_meters', { n: Math.round(meters) })
-    : t('dist_km', { n: (meters / 1000).toFixed(1) });
+// Distancia como frase: "A 350 m" / "A 2,4 km"
+export function formatDistance(meters, t, language) {
+  const d = formatShortDistance(meters, language);
+  return d ? t('dist_away', { d }) : null;
 }
 
 // --- Eventos ---

@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import LeafletMap, { boundsRegion } from '../components/LeafletMap';
 import { fetchRouteOrStraight } from '../osrm';
-import { formatKm } from '../format';
+import { formatKm, formatShortDistance } from '../format';
 import { useLocation } from '../location';
 import {
   loadUserRoutes, upsertUserRoute, deleteUserRoute, withGeometry, goToMap, goToRouteEditor,
@@ -205,7 +205,7 @@ export default function RouteDetailScreen({ route, navigation }) {
               )}
             </View>
             <FitText style={[styles.stopDist, { color: colors.textSub }]}>
-              {formatKm(stopDistances?.[i], language) ?? ''}
+              {formatShortDistance(stopDistances?.[i], language) ?? ''}
             </FitText>
             <Ionicons name="chevron-forward" size={18} color={colors.chevron} />
           </TouchableOpacity>

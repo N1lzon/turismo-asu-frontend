@@ -11,7 +11,7 @@ import CategoryChips from '../components/CategoryChips';
 import LocationNotice from '../components/LocationNotice';
 import { BASE_URL, apiFetch } from '../config';
 import { usePlaceSearch } from '../search';
-import { formatKm } from '../format';
+import { formatShortDistance } from '../format';
 import { haversineMeters } from '../osrm';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
@@ -37,12 +37,6 @@ const LIST_BATCH = 10;
 // con más, los marcadores se tapan entre sí y el mapa se pone lento
 const MAP_MAX_PLACES = 200;
 
-
-// Distancia corta para destacar en cada fila: "350 m" o "2,4 km"
-function formatShortDistance(meters, language) {
-  if (meters == null) return null;
-  return meters < 1000 ? `${Math.round(meters)} m` : formatKm(meters, language);
-}
 
 // Explorar: listado de lugares con filtro por categoría, orden y búsqueda por
 // nombre. Es la misma pantalla desde Inicio y desde el Mapa.

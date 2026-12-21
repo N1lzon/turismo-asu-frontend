@@ -28,8 +28,7 @@ export default {
   view_on_map: 'Ver en mapa',
 
   // Distancia
-  dist_meters: 'A {{n}}m.',
-  dist_km: 'A {{n}}km.',
+  dist_away: 'A {{d}}',
 
   // Detalle de ruta
   route_stops_title: 'Paradas del recorrido',
@@ -38,7 +37,7 @@ export default {
   // Editor de ruta
   save: 'Guardar',
   route_empty: 'Busca y añade lugares a tu ruta',
-  routes_app: 'De la app',
+  routes_app: 'Sugeridas',
   routes_mine: 'Mis rutas',
   no_user_routes: 'Aún no tienes rutas personalizadas.',
   delete: 'Borrar',

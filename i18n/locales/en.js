@@ -28,8 +28,7 @@ export default {
   view_on_map: 'View on map',
 
   // Distance
-  dist_meters: '{{n}}m away',
-  dist_km: '{{n}}km away',
+  dist_away: '{{d}} away',
 
   // Route detail
   route_stops_title: 'Route stops',
@@ -38,7 +37,7 @@ export default {
   // Route editor
   save: 'Save',
   route_empty: 'Search and add places to your route',
-  routes_app: 'From app',
+  routes_app: 'Suggested',
   routes_mine: 'My routes',
   no_user_routes: 'You don\'t have any custom routes yet.',
   delete: 'Delete',
