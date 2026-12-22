@@ -11,7 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import Text, { FitText } from './components/AppText';
 import { LanguageProvider, useTranslation } from './i18n';
-import { ThemeProvider, useTheme } from './theme';
+import { ThemeProvider, useTheme, PRIMARY } from './theme';
 import { LocationProvider } from './location';
 import HomeScreen from './screens/HomeScreen';
 import MapScreen from './screens/MapScreen';
@@ -87,7 +87,7 @@ function AppTabs() {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarActiveTintColor: '#E8611A',
+          tabBarActiveTintColor: PRIMARY,
           tabBarInactiveTintColor: isDark ? '#666' : '#888',
           tabBarStyle: {
             borderTopWidth: 1,
@@ -125,7 +125,7 @@ function ThemedNavigation({ children }) {
       ...base,
       colors: {
         ...base.colors,
-        primary: '#E8611A',
+        primary: PRIMARY,
         background: colors.bg,
         card: colors.tabBg,
         border: colors.tabBorder,
