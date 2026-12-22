@@ -48,11 +48,21 @@ export default function OptionsScreen() {
     { mode: 'dark',   label: t('theme_dark'),   icon: 'moon-outline'           },
   ];
 
+  // Cada fila muestra el valor actual (idioma, tema) para no tener que abrirla
+  // para saber cómo está configurada la app
   const OPTIONS = [
-    { key: 'language', label: t('opt_language'),   onPress: () => setLangModalVisible(true)  },
-    { key: 'theme',    label: t('opt_theme'),       onPress: () => setThemeModalVisible(true) },
-    { key: 'clear',    label: t('opt_clear_data'),  onPress: () => setClearModalVisible(true)  },
-    { key: 'about',    label: t('opt_about'),       onPress: () => setAboutModalVisible(true) },
+    {
+      key: 'language', icon: 'language-outline', label: t('opt_language'),
+      value: LANGUAGES.find((l) => l.code === language)?.nativeName,
+      onPress: () => setLangModalVisible(true),
+    },
+    {
+      key: 'theme', icon: 'contrast-outline', label: t('opt_theme'),
+      value: themeMode === 'system' ? t('theme_system_short') : THEMES.find((m) => m.mode === themeMode)?.label,
+      onPress: () => setThemeModalVisible(true),
+    },
+    { key: 'clear', icon: 'trash-outline', label: t('opt_clear_data'), danger: true, onPress: () => setClearModalVisible(true) },
+    { key: 'about', icon: 'information-circle-outline', label: t('opt_about'), onPress: () => setAboutModalVisible(true) },
   ];
 
   // No hace falta reiniciar la app: idioma y tema se aplican al instante y la
@@ -86,13 +96,22 @@ return (
           <TouchableOpacity
             key={item.key}
             style={[styles.item, index < OPTIONS.length - 1 && styles.itemBorder]}
-            activeOpacity={item.onPress ? 0.6 : 1}
-            onPress={item.onPress ?? undefined}
+            activeOpacity={0.6}
+            onPress={item.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={item.value ? `${item.label}: ${item.value}` : item.label}
           >
-            <Text style={styles.itemText} {...SINGLE_LINE}>{item.label}</Text>
-            {item.onPress && (
-              <Ionicons name="chevron-forward" size={16} color={colors.chevron} />
+            <Ionicons
+              name={item.icon}
+              size={21}
+              color={item.danger ? '#E8344E' : '#E8611A'}
+              style={styles.itemIcon}
+            />
+            <Text style={[styles.itemText, item.danger && styles.itemDanger]} {...SINGLE_LINE}>{item.label}</Text>
+            {item.value && (
+              <Text style={styles.itemValue} {...SINGLE_LINE}>{item.value}</Text>
             )}
+            <Ionicons name="chevron-forward" size={16} color={colors.chevron} />
           </TouchableOpacity>
         ))}
       </View>
@@ -286,10 +305,26 @@ function getStyles(colors) {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.borderMid,
     },
+    itemIcon: {
+      marginRight: 14,
+    },
     itemText: {
       flex: 1,
       fontSize: 16,
       color: colors.text,
+    },
+    itemDanger: {
+      color: '#E8344E',
+    },
+    // Valor actual a la derecha: puede achicarse, la etiqueta no
+    itemValue: {
+      flexShrink: 1,
+      maxWidth: '50%',
+      fontSize: 15,
+      color: colors.textSub,
+      marginLeft: 8,
+      marginRight: 6,
+      textAlign: 'right',
     },
 
     // Modal base (compartido por los 3 modales)

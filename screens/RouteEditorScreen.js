@@ -1,15 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import {
-  View, TextInput, FlatList,
-  TouchableOpacity, StyleSheet, ActivityIndicator,
+  View, TextInput,
+  TouchableOpacity, StyleSheet,
   Keyboard, PanResponder, ScrollView, Modal, Pressable, ToastAndroid,
 } from 'react-native';
 import Text, { FitText, IconLabel } from '../components/AppText';
 import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import PlacePhoto from '../components/PlacePhoto';
-import { usePlaceSearch } from '../search';
+import { registerRoutePicker } from '../routePicker';
 import { upsertUserRoute } from '../userRoutes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
@@ -110,9 +109,6 @@ export default function RouteEditorScreen({ route, navigation }) {
   // Pestaña desde la que se abrió el editor, para que el mapa ofrezca volver
   const returnTo          = route?.params?.returnTo          ?? null;
 
-  const {
-    query, setQuery, results: searchResults, loading, searched, tooShort, clear: clearSearch,
-  } = usePlaceSearch();
   const [routePlaces, setRoutePlaces] = useState(route?.params?.initialPlaces ?? []);
   const [draggingId, setDraggingId] = useState(null);
   const [dropIdx, setDropIdx] = useState(null);
@@ -215,15 +211,26 @@ export default function RouteEditorScreen({ route, navigation }) {
   }
 
   const displayItems = getDisplayItems();
-  const isSearching = query.trim().length > 0;
   const hasPlaces = routePlaces.length > 0;
 
-  const addPlace = (place) => {
-    if (routePlaces.some((p) => p.id === place.id)) return;
-    setRoutePlaces((prev) => [...prev, place]);
-    clearSearch();
-    Keyboard.dismiss();
-  };
+  // Las paradas se eligen en Explorar (la misma pantalla de búsqueda del resto
+  // de la app), que mientras está abierto agrega o quita lugares de esta ruta
+  useEffect(() => registerRoutePicker({
+    has: (id) => routeRef.current.some((p) => p.id === id),
+    count: () => routeRef.current.length,
+    toggle: (place) => {
+      const inRoute = routeRef.current.some((p) => p.id === place.id);
+      const next = inRoute
+        ? routeRef.current.filter((p) => p.id !== place.id)
+        : [...routeRef.current, place];
+      // Se actualiza también la ref: puede haber varios toques antes del render
+      routeRef.current = next;
+      setRoutePlaces(next);
+      return !inRoute;
+    },
+  }), []);
+
+  const openPicker = () => navigation.navigate('MapSearch', { pickForRoute: true });
 
   // Abre el modal para nombrar y guardar la ruta localmente
   const saveRoute = () => {
@@ -282,74 +289,20 @@ export default function RouteEditorScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Barra de búsqueda */}
-      <View style={[styles.searchBar, { backgroundColor: colors.surface }]}>
+      {/* Barra de búsqueda: abre Explorar para elegir lugares */}
+      <TouchableOpacity
+        style={[styles.searchBar, { backgroundColor: colors.surface }]}
+        onPress={openPicker}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+      >
         <Ionicons name="search" size={18} color={colors.placeholder} style={{ marginRight: 8 }} />
-        <TextInput
-          style={[styles.searchInput, { color: colors.text }]}
-          placeholder={t('search_placeholder')}
-          placeholderTextColor={colors.placeholder}
-          value={query}
-          onChangeText={setQuery}
-          returnKeyType="search"
-          autoCorrect={false}
-        />
-        {loading && searchResults.length > 0 && (
-          <ActivityIndicator size="small" color="#E8611A" style={{ marginRight: 8 }} />
-        )}
-        {query.length > 0 && (
-          <TouchableOpacity onPress={clearSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('clear_search')}>
-            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
+        <Text style={[styles.searchInput, { color: colors.placeholder }]} numberOfLines={1}>
+          {t('search_placeholder')}
+        </Text>
+        <Ionicons name="add-circle" size={22} color="#E8611A" />
+      </TouchableOpacity>
 
-      {/* Resultados de búsqueda */}
-      {isSearching ? (
-        loading && searchResults.length === 0
-          ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
-          : (
-            <FlatList
-              data={searchResults}
-              keyExtractor={(item) => String(item.id)}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingBottom: 24 }}
-              ListEmptyComponent={
-                tooShort || searched ? (
-                  <Text style={[styles.emptyText, { color: colors.textMuted, marginTop: 40 }]}>
-                    {tooShort ? t('search_min_chars') : t('no_results_short')}
-                  </Text>
-                ) : null
-              }
-              renderItem={({ item }) => {
-                const already = routePlaces.some((p) => p.id === item.id);
-                return (
-                  <TouchableOpacity
-                    style={[styles.resultItem, { backgroundColor: colors.card, borderBottomColor: colors.border }]}
-                    onPress={() => addPlace(item)}
-                    activeOpacity={already ? 1 : 0.7}
-                    disabled={already}
-                  >
-                    <PlacePhoto item={item} style={styles.resultPhoto} iconSize={20} />
-                    <View style={styles.resultInfo}>
-                      <Text style={[styles.resultName, { color: already ? colors.textMuted : colors.text }]} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      {item.address && (
-                        <Text style={[styles.resultAddr, { color: colors.textSub }]} numberOfLines={1}>{item.address}</Text>
-                      )}
-                    </View>
-                    <Ionicons
-                      name={already ? 'checkmark-circle' : 'add-circle-outline'}
-                      size={22}
-                      color={already ? colors.textMuted : '#E8611A'}
-                    />
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          )
-      ) : (
         <ScrollView
           scrollEnabled={!draggingId}
           contentContainerStyle={
@@ -381,10 +334,9 @@ export default function RouteEditorScreen({ route, navigation }) {
             </>
           )}
         </ScrollView>
-      )}
 
       {/* Botón "Ver en mapa" fijo abajo */}
-      {hasPlaces && !isSearching && (
+      {hasPlaces && (
         <View style={[styles.viewMapBar, { borderTopColor: colors.border, backgroundColor: colors.bg }]}>
           <TouchableOpacity style={styles.viewMapBtn} onPress={viewOnMap}>
             <IconLabel icon="map-outline" iconSize={18} style={styles.viewMapBtnText}>{t('view_on_map')}</IconLabel>
@@ -394,7 +346,7 @@ export default function RouteEditorScreen({ route, navigation }) {
 
       {/* Aviso con "Deshacer" tras quitar un lugar */}
       {removed && (
-        <View style={[styles.snackbar, { bottom: hasPlaces && !isSearching ? 84 : 16 }]}>
+        <View style={[styles.snackbar, { bottom: hasPlaces ? 84 : 16 }]}>
           <Text style={styles.snackbarText} numberOfLines={1}>
             {t('place_removed', { name: removed.place.name })}
           </Text>
@@ -492,19 +444,6 @@ const styles = StyleSheet.create({
     height: 44,
   },
   searchInput: { flex: 1, fontSize: 15 },
-
-  resultItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  resultPhoto: { width: 48, height: 48, borderRadius: 10, flexShrink: 0 },
-  resultInfo: { flex: 1 },
-  resultName: { fontSize: 15, fontWeight: '500' },
-  resultAddr: { fontSize: 12, marginTop: 2 },
 
   routeItem: {
     flexDirection: 'row',

@@ -111,7 +111,7 @@ function RouteCard({ item, navigation, t, language, onDelete }) {
         <View style={styles.routeCardInfo}>
           <Text style={[styles.routeCardTitle, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
           <Text style={[styles.routeCardMeta, { color: colors.textSub }]}>
-            {t('stops_count', { n: stops })}
+            {t(stops === 1 ? 'stops_count_one' : 'stops_count', { n: stops })}
             {distanceText ? `   ·   ${distanceText}` : ''}
           </Text>
         </View>
@@ -373,6 +373,22 @@ export default function HomeScreen({ navigation }) {
       swipeTo(e.translationX < 0 ? 1 : -1);
     }), [swipeTo]);
 
+  // En "Mis rutas" el botón para crear otra queda siempre a mano (el estado
+  // vacío ya trae el suyo)
+  let listHeader = isPlacesTab ? <LocationNotice style={styles.locationNotice} /> : null;
+  if (isUserTab && userRoutes.length > 0) {
+    listHeader = (
+      <TouchableOpacity
+        style={[styles.newRouteBtn, { borderColor: '#E8611A' }]}
+        onPress={() => goToRouteEditor(navigation, { editorKey: Date.now() })}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="add-circle-outline" size={21} color="#E8611A" />
+        <FitText style={styles.newRouteText}>{t('new_route')}</FitText>
+      </TouchableOpacity>
+    );
+  }
+
   const renderItem = useCallback(({ item }) => {
     if (activeCategory === 'routes') {
       return (
@@ -461,7 +477,7 @@ export default function HomeScreen({ navigation }) {
             windowSize={7}
             // Sólo en lugares: con los WebView de las rutas podría dejar mapas en blanco
             removeClippedSubviews={isPlacesTab}
-            ListHeaderComponent={isPlacesTab ? <LocationNotice style={styles.locationNotice} /> : null}
+            ListHeaderComponent={listHeader}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -642,6 +658,12 @@ const styles = StyleSheet.create({
   dirBtnText: { color: '#fff', fontSize: 13, fontWeight: '500', flexShrink: 0 },
   emptyText: { textAlign: 'center', marginTop: 60, fontSize: 14 },
   locationNotice: { marginBottom: 2 },
+  newRouteBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 14,
+    paddingVertical: 13, gap: 7,
+  },
+  newRouteText: { color: '#E8611A', fontSize: 16, fontWeight: '600' },
 
   // Estado vacío de "Mis rutas"
   listEmpty: { flexGrow: 1, justifyContent: 'center' },

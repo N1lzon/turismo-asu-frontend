@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import {
   View, TextInput, FlatList,
-  TouchableOpacity, StyleSheet, ActivityIndicator,
+  TouchableOpacity, StyleSheet, ActivityIndicator, Keyboard, StatusBar,
 } from 'react-native';
 import Text, { FitText, IconLabel } from '../components/AppText';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { haversineMeters } from '../osrm';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
 import { goToMap } from '../userRoutes';
+import { toggleRoutePlace, isInRoute, routePlaceCount } from '../routePicker';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { centeredContent } from '../layout';
@@ -39,7 +40,9 @@ const MAP_MAX_PLACES = 200;
 
 
 // Explorar: listado de lugares con filtro por categoría, orden y búsqueda por
-// nombre. Es la misma pantalla desde Inicio y desde el Mapa.
+// nombre. Es la misma pantalla desde Inicio y desde el Mapa. El editor de rutas
+// la abre con `pickForRoute` para elegir paradas: tocar un lugar lo agrega (o
+// lo quita) de la ruta en vez de abrir su detalle.
 export default function SearchScreen({ navigation, route }) {
   const { t, language } = useTranslation();
   const { colors } = useTheme();
@@ -58,6 +61,32 @@ export default function SearchScreen({ navigation, route }) {
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState(false);
   const requestIdRef = useRef(0);
+
+  const pickForRoute = route?.params?.pickForRoute === true;
+  // Cambia con cada lugar agregado o quitado, para redibujar las marcas
+  const [pickVersion, setPickVersion] = useState(0);
+  const togglePick = (place) => {
+    toggleRoutePlace(place);
+    setPickVersion((v) => v + 1);
+  };
+  const stopCount = pickForRoute ? routePlaceCount() : 0;
+  // Con edge-to-edge Android no achica la pantalla al abrir el teclado: se deja
+  // abajo el espacio que éste tapa, así la lista y el botón "Listo" quedan
+  // encima. La superposición se mide (debajo puede estar la barra de pestañas)
+  const bodyRef = useRef(null);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      const keyboardTop = e.endCoordinates.screenY;
+      // measureInWindow no cuenta la barra de estado; el teclado sí (pantalla)
+      bodyRef.current?.measureInWindow((x, y, w, h) => {
+        const bottom = y + h + (StatusBar.currentHeight ?? 0);
+        setKeyboardInset(Math.max(0, bottom - keyboardTop));
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardInset(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   const isSearching = !tooShort;
 
@@ -155,12 +184,14 @@ export default function SearchScreen({ navigation, route }) {
     const itemCategory = getCategory(item.category);
     // Sin ubicación real la distancia sería desde el centro: no se muestra
     const distance = hasFix ? formatShortDistance(item.distance_meters, language) : null;
+    const picked = pickForRoute && isInRoute(item.id);
 
     return (
       <TouchableOpacity
         style={[styles.item, { borderBottomColor: colors.border }]}
-        onPress={() => navigation.navigate('PlaceDetail', { place: item })}
+        onPress={() => (pickForRoute ? togglePick(item) : navigation.navigate('PlaceDetail', { place: item }))}
         activeOpacity={0.7}
+        accessibilityState={pickForRoute ? { selected: picked } : undefined}
       >
         <PlacePhoto item={item} style={styles.itemPhoto} iconSize={26} />
         <View style={styles.itemInfo}>
@@ -179,6 +210,13 @@ export default function SearchScreen({ navigation, route }) {
           <View style={styles.distance}>
             <FitText style={styles.distanceText} numberOfLines={1}>{distance}</FitText>
           </View>
+        )}
+        {pickForRoute && (
+          <Ionicons
+            name={picked ? 'checkmark-circle' : 'add-circle-outline'}
+            size={30}
+            color={picked ? colors.openColor : '#E8611A'}
+          />
         )}
       </TouchableOpacity>
     );
@@ -301,6 +339,7 @@ export default function SearchScreen({ navigation, route }) {
           })}
         </View>
         <View style={{ flex: 1 }} />
+        {!pickForRoute && (
         <TouchableOpacity
           style={[styles.mapBtn, { borderColor: colors.borderMid }]}
           onPress={openOnMap}
@@ -312,8 +351,11 @@ export default function SearchScreen({ navigation, route }) {
             {t('view_on_map')}
           </FitText>
         </TouchableOpacity>
+        )}
       </View>
 
+      <View ref={bodyRef} style={styles.body} collapsable={false}>
+      <View style={[styles.body, { marginBottom: keyboardInset }]}>
       {showSpinner
         ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
         : (
@@ -331,15 +373,32 @@ export default function SearchScreen({ navigation, route }) {
             maxToRenderPerBatch={LIST_BATCH}
             windowSize={9}
             removeClippedSubviews
+            extraData={pickVersion}
           />
         )
       }
+
+      {/* Al elegir paradas: volver al editor con lo elegido (recién con al
+          menos una; sin ninguna se vuelve con la flecha) */}
+      {pickForRoute && stopCount > 0 && (
+        <View style={[styles.pickBar, { borderTopColor: colors.border, backgroundColor: colors.bg }]}>
+          <TouchableOpacity style={styles.pickBtn} onPress={() => navigation.goBack()} activeOpacity={0.85}>
+            <Ionicons name="checkmark" size={20} color="#fff" />
+            <FitText style={styles.pickBtnText} numberOfLines={1}>
+              {`${t('done')} · ${t(stopCount === 1 ? 'stops_count_one' : 'stops_count', { n: stopCount })}`}
+            </FitText>
+          </TouchableOpacity>
+        </View>
+      )}
+      </View>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, ...centeredContent },
+  body: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
     marginHorizontal: 12, marginTop: 10,
@@ -391,4 +450,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10, paddingHorizontal: 16,
   },
   moreBtnText: { fontSize: 14, fontWeight: '500' },
+  pickBar: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  pickBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#E8611A', borderRadius: 26, paddingVertical: 14,
+  },
+  pickBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

@@ -25,7 +25,9 @@ export default {
   to_start_point: 'ao ponto inicial',
   places_count: '{{n}} lugares',
   stops_count: '{{n}} paradas',
+  stops_count_one: '1 parada',
   view_on_map: 'Ver no mapa',
+  done: 'Pronto',
 
   // Distância
   dist_away: 'A {{d}}',
@@ -102,6 +104,7 @@ export default {
 
   // Tema
   theme_system: 'Padrão do sistema',
+  theme_system_short: 'Sistema',
 
   // Mapa
   view_details: 'Ver detalhes',

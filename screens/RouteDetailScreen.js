@@ -167,7 +167,7 @@ export default function RouteDetailScreen({ route, navigation }) {
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
             <Ionicons name="flag-outline" size={15} color="#E8611A" />
-            <FitText style={[styles.metaText, { color: colors.textSub }]}>{t('stops_count', { n: places.length })}</FitText>
+            <FitText style={[styles.metaText, { color: colors.textSub }]}>{t(places.length === 1 ? 'stops_count_one' : 'stops_count', { n: places.length })}</FitText>
           </View>
           {totalDistance && (
             <View style={styles.metaItem}>

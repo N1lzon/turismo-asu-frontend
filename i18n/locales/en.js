@@ -25,7 +25,9 @@ export default {
   to_start_point: 'to starting point',
   places_count: '{{n}} places',
   stops_count: '{{n}} stops',
+  stops_count_one: '1 stop',
   view_on_map: 'View on map',
+  done: 'Done',
 
   // Distance
   dist_away: '{{d}} away',
@@ -102,6 +104,7 @@ export default {
 
   // Theme
   theme_system: 'System default',
+  theme_system_short: 'System',
 
   // Map
   view_details: 'View details',

@@ -73,7 +73,7 @@ function AddToRouteModal({ visible, onClose, onNewRoute, onPickRoute, routes, co
                 <Ionicons name="map-outline" size={19} color={colors.textSub} />
                 <Text style={[styles.modalItemText, { color: colors.text }]} numberOfLines={1}>{r.name}</Text>
                 <Text style={[styles.modalItemMeta, { color: colors.textMuted }]}>
-                  {t('stops_count', { n: r.places?.length ?? 0 })}
+                  {t(r.places?.length === 1 ? 'stops_count_one' : 'stops_count', { n: r.places?.length ?? 0 })}
                 </Text>
               </TouchableOpacity>
             ))}
