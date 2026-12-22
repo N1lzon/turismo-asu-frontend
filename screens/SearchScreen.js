@@ -10,10 +10,9 @@ import PlacePhoto from '../components/PlacePhoto';
 import CategoryChips from '../components/CategoryChips';
 import LocationNotice from '../components/LocationNotice';
 import { BASE_URL, apiFetch } from '../config';
-import { usePlaceSearch } from '../search';
+import { parseQuery, searchPlaces } from '../placeSearch';
 import { formatShortDistance } from '../format';
-import { haversineMeters } from '../osrm';
-import { getCategory } from '../category';
+import { getCategory, PLACE_CATEGORIES } from '../category';
 import { useLocation } from '../location';
 import { goToMap } from '../userRoutes';
 import { toggleRoutePlace, isInRoute, routePlaceCount } from '../routePicker';
@@ -38,6 +37,15 @@ const LIST_BATCH = 10;
 // con más, los marcadores se tapan entre sí y el mapa se pone lento
 const MAP_MAX_PLACES = 200;
 
+// La búsqueda es local (sobre todos los lugares ya cargados): basta una pausa
+// corta para no recalcular en cada letra
+const MIN_QUERY_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 150;
+
+// Peor coincidencia primero en el orden: nombre exacto o plural, nombre con
+// error de tipeo, dirección
+const matchTier = (score) => (score <= 1 ? 0 : score < 3 ? 1 : 2);
+
 
 // Explorar: listado de lugares con filtro por categoría, orden y búsqueda por
 // nombre. Es la misma pantalla desde Inicio y desde el Mapa. El editor de rutas
@@ -47,7 +55,13 @@ export default function SearchScreen({ navigation, route }) {
   const { t, language } = useTranslation();
   const { colors } = useTheme();
   const { location, ready: locationReady, hasFix } = useLocation();
-  const { query, setQuery, results: searchResults, loading: searching, searched, tooShort, clear } = usePlaceSearch();
+  const [query, setQuery] = useState('');
+  const [searchText, setSearchText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchText(query.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const clear = useCallback(() => { setQuery(''); setSearchText(''); }, []);
   const inputRef = useRef(null);
 
   // "Ver la lista completa" de Inicio abre Explorar con la categoría elegida y
@@ -88,7 +102,29 @@ export default function SearchScreen({ navigation, route }) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  const isSearching = !tooShort;
+  const isSearching = searchText.length >= MIN_QUERY_LENGTH;
+  // Qué se escribió: la categoría que nombra ("hotel", "comida", "museo"...) y
+  // las palabras a buscar en el nombre o la dirección
+  const parsed = useMemo(() => (isSearching ? parseQuery(searchText) : null), [isSearching, searchText]);
+  // Buscar necesita todos los lugares, no sólo los cercanos
+  const activeScope = isSearching ? 'all' : scope;
+
+  // Si lo escrito nombra una categoría se marca su filtro; al dejar de
+  // nombrarla se vuelve a "Todos" (salvo que el usuario haya elegido otro)
+  const detectedCategory = parsed?.category ?? null;
+  const autoCategoryRef = useRef(null);
+  useEffect(() => {
+    if (detectedCategory) {
+      setCategory((current) => {
+        if (current !== detectedCategory) autoCategoryRef.current = detectedCategory;
+        return detectedCategory;
+      });
+    } else if (autoCategoryRef.current) {
+      const auto = autoCategoryRef.current;
+      autoCategoryRef.current = null;
+      setCategory((current) => (current === auto ? 'all' : current));
+    }
+  }, [detectedCategory]);
 
   // Sólo se abre el teclado si se entró a buscar; si se llegó desde "Ver la
   // lista completa" lo primero es la lista
@@ -107,7 +143,7 @@ export default function SearchScreen({ navigation, route }) {
     const requestId = ++requestIdRef.current;
     setPlacesLoading(true);
     setPlacesError(false);
-    const radius = scope === 'all' ? ALL_RADIUS : NEARBY_RADIUS;
+    const radius = activeScope === 'all' ? ALL_RADIUS : NEARBY_RADIUS;
     try {
       const res = await apiFetch(
         `${BASE_URL}/places/nearby?lat=${location.latitude}&lng=${location.longitude}&radius=${radius}`,
@@ -118,38 +154,36 @@ export default function SearchScreen({ navigation, route }) {
       const list = Array.isArray(json)
         ? json.filter((p) => p.distance_meters == null || p.distance_meters <= radius)
         : [];
-      setPlaces((prev) => ({ ...prev, [scope]: list }));
+      setPlaces((prev) => ({ ...prev, [activeScope]: list }));
     } catch {
       if (requestId !== requestIdRef.current) return;
       setPlacesError(true);
     } finally {
       if (requestId === requestIdRef.current) setPlacesLoading(false);
     }
-  }, [scope, location.latitude, location.longitude]);
+  }, [activeScope, location.latitude, location.longitude]);
 
   // Se pide recién con la ubicación resuelta (o descartada), y una sola vez
   // por alcance: después cambiar de filtro no vuelve a ir al backend
   useEffect(() => {
-    if (locationReady && places[scope] == null && !isSearching) loadPlaces();
-  }, [locationReady, scope, places, isSearching, loadPlaces]);
+    if (locationReady && places[activeScope] == null) loadPlaces();
+  }, [locationReady, activeScope, places, loadPlaces]);
 
   // Tocar cualquier filtro (también "Todos") pasa a mostrar todos los lugares
   const changeCategory = (key) => {
+    autoCategoryRef.current = null;
     setCategory(key);
     setScope('all');
   };
 
-  // Distancia de cada lugar: la del backend en los cercanos; en los resultados
-  // de búsqueda no viene y se calcula (desde el centro si no hay ubicación)
-  const withDistance = useCallback((p) => {
-    if (p.distance_meters != null || p.lat == null || p.lng == null) return p;
-    return { ...p, distance_meters: haversineMeters(location.latitude, location.longitude, p.lat, p.lng) };
-  }, [location.latitude, location.longitude]);
-
-  // El backend no filtra la búsqueda por categoría: se filtra acá
-  const searchMatches = useMemo(() => searchResults.map(withDistance), [searchResults, withDistance]);
+  // Se busca en todos los lugares y después se filtra por categoría, así se
+  // sabe si el filtro es lo único que esconde resultados
+  const searchMatches = useMemo(() => {
+    if (!isSearching || places.all == null) return [];
+    return searchPlaces(places.all, parsed.terms);
+  }, [isSearching, places.all, parsed]);
   const searchFiltered = useMemo(
-    () => (category === 'all' ? searchMatches : searchMatches.filter((p) => p.category === category)),
+    () => (category === 'all' ? searchMatches : searchMatches.filter((r) => r.place.category === category)),
     [searchMatches, category],
   );
 
@@ -158,18 +192,20 @@ export default function SearchScreen({ navigation, route }) {
     return category === 'all' ? list : list.filter((p) => p.category === category);
   }, [places, scope, category]);
 
+  // Al buscar van primero las mejores coincidencias; dentro de cada grupo, el
+  // orden elegido (más cerca o por nombre)
   const items = useMemo(() => {
-    const list = [...(isSearching ? searchFiltered : browseFiltered)];
-    if (sort === 'name') {
-      list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', language));
-    } else {
-      list.sort((a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity));
-    }
-    return list;
+    const ranked = isSearching ? searchFiltered : browseFiltered.map((place) => ({ place, score: 0 }));
+    const byOrder = sort === 'name'
+      ? (a, b) => (a.name ?? '').localeCompare(b.name ?? '', language)
+      : (a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity);
+    return [...ranked]
+      .sort((a, b) => matchTier(a.score) - matchTier(b.score) || byOrder(a.place, b.place))
+      .map((r) => r.place);
   }, [isSearching, searchFiltered, browseFiltered, sort, language]);
 
-  const loading = isSearching ? (searching || !searched) : (placesLoading || !locationReady || places[scope] == null);
-  const showSpinner = loading && items.length === 0 && !(!isSearching && placesError);
+  const loading = placesLoading || !locationReady || places[activeScope] == null;
+  const showSpinner = loading && items.length === 0 && !placesError;
 
   const openOnMap = () => {
     const nearest = [...items]
@@ -242,23 +278,16 @@ export default function SearchScreen({ navigation, route }) {
     </View>
   );
 
-  // Con texto escrito, "Sin resultados" puede deberse sólo al filtro: entonces
-  // se ofrece buscar en todas las categorías
+  // Elegir una categoría desde "sin resultados" borra lo escrito
+  const browseCategory = (key) => {
+    clear();
+    changeCategory(key);
+  };
+
+  // Sin resultados nunca es un callejón sin salida: si el filtro es lo que los
+  // esconde se ofrece buscar en todas las categorías; si no, se sugieren las
+  // categorías para seguir explorando
   const renderEmpty = () => {
-    if (isSearching) {
-      if (!searched) return null;
-      const hiddenByFilter = category !== 'all' && searchMatches.length > 0;
-      return (
-        <View style={styles.empty}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('no_results_short')}</Text>
-          {hiddenByFilter && (
-            <TouchableOpacity style={styles.emptyBtn} onPress={() => setCategory('all')} activeOpacity={0.85}>
-              <FitText style={styles.emptyBtnText}>{t('search_all_categories')}</FitText>
-            </TouchableOpacity>
-          )}
-        </View>
-      );
-    }
     if (placesError) {
       return (
         <View style={styles.empty}>
@@ -267,6 +296,37 @@ export default function SearchScreen({ navigation, route }) {
           <TouchableOpacity style={styles.emptyBtn} onPress={loadPlaces} activeOpacity={0.85}>
             <FitText style={styles.emptyBtnText}>{t('retry')}</FitText>
           </TouchableOpacity>
+        </View>
+      );
+    }
+    if (isSearching) {
+      if (category !== 'all' && searchMatches.length > 0) {
+        return (
+          <View style={styles.empty}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('no_results_short')}</Text>
+            <TouchableOpacity style={styles.emptyBtn} onPress={() => changeCategory('all')} activeOpacity={0.85}>
+              <FitText style={styles.emptyBtnText}>{t('search_all_categories')}</FitText>
+            </TouchableOpacity>
+          </View>
+        );
+      }
+      return (
+        <View style={styles.empty}>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('no_results_for', { q: searchText })}</Text>
+          <Text style={[styles.emptyText, { color: colors.textSub, marginTop: 6 }]}>{t('no_results_hint')}</Text>
+          <View style={styles.suggestions}>
+            {PLACE_CATEGORIES.map((c) => (
+              <TouchableOpacity
+                key={c.key}
+                style={[styles.suggestion, { borderColor: colors.borderMid }]}
+                onPress={() => browseCategory(c.key)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name={c.icon} size={18} color={c.color} />
+                <FitText style={[styles.suggestionText, { color: colors.text }]} numberOfLines={1}>{t(c.tKey)}</FitText>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       );
     }
@@ -444,6 +504,12 @@ const styles = StyleSheet.create({
     marginTop: 16, backgroundColor: PRIMARY, borderRadius: 20,
     paddingVertical: 10, paddingHorizontal: 18,
   },
+  suggestions: { marginTop: 16, alignSelf: 'stretch', gap: 8 },
+  suggestion: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 16,
+  },
+  suggestionText: { fontSize: 15, fontWeight: '600' },
   emptyBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   moreBtn: {
     marginTop: 16, borderWidth: 1, borderRadius: 20,

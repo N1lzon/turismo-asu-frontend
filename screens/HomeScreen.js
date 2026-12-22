@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import {
   View, FlatList,
   TouchableOpacity, StyleSheet, ActivityIndicator,
-  useWindowDimensions, RefreshControl,
+  useWindowDimensions, RefreshControl, BackHandler, ToastAndroid,
 } from 'react-native';
 import Text, { FitText } from '../components/AppText';
 import { useLocation } from '../location';
@@ -218,6 +218,9 @@ function ErrorState({ onRetry, t }) {
   );
 }
 
+// Tiempo para el segundo "atrás" que cierra la app (lo que dura el aviso corto)
+const EXIT_CONFIRM_MS = 2000;
+
 export default function HomeScreen({ navigation }) {
   const { width: screenWidth } = useWindowDimensions();
   const { t, language } = useTranslation();
@@ -328,6 +331,22 @@ export default function HomeScreen({ navigation }) {
     useCallback(() => {
       loadUserRoutes();
     }, [loadUserRoutes])
+  );
+
+  // Inicio es la primera pantalla: "atrás" acá cierra la app. Para que no se
+  // cierre sin querer (y parezca que falló) hay que apretarlo dos veces seguidas
+  const lastBackRef = useRef(0);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        const now = Date.now();
+        if (now - lastBackRef.current < EXIT_CONFIRM_MS) return false;
+        lastBackRef.current = now;
+        ToastAndroid.show(t('press_back_to_exit'), ToastAndroid.SHORT);
+        return true;
+      });
+      return () => sub.remove();
+    }, [t])
   );
 
   const deleteUserRoute = (id) => setDeleteModalId(id);

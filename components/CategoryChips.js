@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FitText } from './AppText';
@@ -15,9 +16,33 @@ export default function CategoryChips({ value, onChange, background, style, floa
   const { colors } = useTheme();
   const options = [ALL, ...PLACE_CATEGORIES];
 
+  // El chip elegido siempre queda a la vista, también cuando lo elige la app
+  // (al escribir "hotel" se marca Hospedaje, que puede estar fuera de pantalla)
+  const scrollRef = useRef(null);
+  const layoutsRef = useRef({});
+  const viewWidthRef = useRef(0);
+  const scrollXRef = useRef(0);
+  const revealActive = () => {
+    const box = layoutsRef.current[value];
+    const width = viewWidthRef.current;
+    if (!box || !width) return;
+    const margin = 16;
+    const x = scrollXRef.current;
+    if (box.x - margin < x) {
+      scrollRef.current?.scrollTo({ x: Math.max(0, box.x - margin), animated: true });
+    } else if (box.x + box.width + margin > x + width) {
+      scrollRef.current?.scrollTo({ x: box.x + box.width + margin - width, animated: true });
+    }
+  };
+  useEffect(revealActive, [value]);
+
   return (
     <ScrollView
+      ref={scrollRef}
       horizontal
+      onLayout={(e) => { viewWidthRef.current = e.nativeEvent.layout.width; revealActive(); }}
+      onScroll={(e) => { scrollXRef.current = e.nativeEvent.contentOffset.x; }}
+      scrollEventThrottle={64}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={[styles.chips, style]}
       keyboardShouldPersistTaps="handled"
@@ -27,6 +52,7 @@ export default function CategoryChips({ value, onChange, background, style, floa
         return (
           <TouchableOpacity
             key={c.key}
+            onLayout={(e) => { layoutsRef.current[c.key] = e.nativeEvent.layout; }}
             style={[
               styles.chip,
               floating && styles.floating,

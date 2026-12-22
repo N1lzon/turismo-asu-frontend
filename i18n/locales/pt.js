@@ -175,6 +175,9 @@ export default {
   count_results: '{{n}} resultados',
   count_results_one: '1 resultado',
   search_all_categories: 'Buscar em todas as categorias',
+  no_results_for: 'Não encontramos “{{q}}”',
+  no_results_hint: 'Confira como está escrito ou veja uma categoria:',
+  press_back_to_exit: 'Pressione voltar de novo para sair',
 
   // Botões só com ícone (leitores de tela) e voltar
   back: 'Voltar',
