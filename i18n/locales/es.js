@@ -134,6 +134,7 @@ export default {
   share: 'Compartir',
   weekly_hours: 'Horario',
   add_to_route: 'Agregar a una ruta',
+  add_to_route_short: 'Agregar a ruta',
   added_to_route: 'Agregado a «{{name}}»',
   already_in_route: 'Ya está en «{{name}}»',
   save_error: 'No se pudo guardar. Inténtalo de nuevo.',

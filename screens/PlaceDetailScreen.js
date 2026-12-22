@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  View, ScrollView, TouchableOpacity, StyleSheet,
+  View, ScrollView, TouchableOpacity, StyleSheet, Animated,
   Linking, Share, Modal, Pressable, ToastAndroid, Alert,
 } from 'react-native';
 import Text from '../components/AppText';
@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BASE_URL, apiFetch } from '../config';
 import { haversineMeters } from '../osrm';
-import { formatDomain, toAbsoluteUrl } from '../format';
+import { toAbsoluteUrl } from '../format';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
 import { isOpen, formatTodayHours, formatDistance, getWeeklyHours, isAlwaysOpen } from '../place';
@@ -33,16 +33,13 @@ function ActionButton({ icon, label, onPress, primary, colors }) {
   );
 }
 
-function InfoRow({ icon, text, onPress, colors }) {
-  const content = (
-    <>
+function InfoRow({ icon, text, colors }) {
+  return (
+    <View style={styles.infoRow}>
       <Ionicons name={icon} size={19} color="#E8611A" />
-      <Text style={[styles.infoText, { color: onPress ? '#E8611A' : colors.text }]}>{text}</Text>
-    </>
+      <Text style={[styles.infoText, { color: colors.text }]}>{text}</Text>
+    </View>
   );
-  return onPress
-    ? <TouchableOpacity style={styles.infoRow} onPress={onPress} activeOpacity={0.7}>{content}</TouchableOpacity>
-    : <View style={styles.infoRow}>{content}</View>;
 }
 
 // Selector de ruta para agregar el lugar: una nueva o una de "Mis rutas"
@@ -97,6 +94,16 @@ export default function PlaceDetailScreen({ route, navigation }) {
   const [place, setPlace] = useState(route.params.place);
   const [routePickerVisible, setRoutePickerVisible] = useState(false);
   const [userRoutes, setUserRoutes] = useState([]);
+
+  // El nombre ya está en grande debajo de la foto: el título de la cabecera
+  // aparece recién cuando ese nombre sale de la pantalla al scrollear
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [detailsY, setDetailsY] = useState(0);
+  const [nameBottom, setNameBottom] = useState(0);
+  const titleAt = detailsY + nameBottom;
+  const titleOpacity = titleAt > 0
+    ? scrollY.interpolate({ inputRange: [titleAt - 24, titleAt], outputRange: [0, 1], extrapolate: 'clamp' })
+    : 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -166,17 +173,33 @@ export default function PlaceDetailScreen({ route, navigation }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn} accessibilityLabel={t('back')}>
             <Ionicons name="arrow-back" size={22} color={colors.backIcon} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>{place.name}</Text>
+          <Animated.Text
+            style={[styles.headerTitle, { color: colors.text, opacity: titleOpacity }]}
+            numberOfLines={1}
+            importantForAccessibility="no"
+          >
+            {place.name}
+          </Animated.Text>
           {/* Espejo del botón de volver, para que el título quede centrado */}
           <View style={styles.headerBtn} />
         </View>
       </SafeAreaView>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+      >
         <PlacePhoto item={place} style={styles.photo} iconSize={56} />
 
-        <View style={styles.details}>
-          <Text style={[styles.name, { color: colors.text }]}>{place.name}</Text>
+        <View style={styles.details} onLayout={(e) => setDetailsY(e.nativeEvent.layout.y)}>
+          <Text
+            style={[styles.name, { color: colors.text }]}
+            onLayout={(e) => setNameBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+          >
+            {place.name}
+          </Text>
 
           {category.tKey && (
             <View style={[styles.chip, { backgroundColor: `${category.color}22` }]}>
@@ -207,6 +230,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
                 onPress={() => goToMap(navigation, { destination: place })}
               />
             )}
+            <ActionButton icon="add-circle-outline" label={t('add_to_route_short')} colors={colors} onPress={openRoutePicker} />
             {phone ? (
               <ActionButton icon="call" label={t('call')} colors={colors} onPress={() => openUrl(`tel:${phone}`)} />
             ) : null}
@@ -216,15 +240,37 @@ export default function PlaceDetailScreen({ route, navigation }) {
             <ActionButton icon="share-social-outline" label={t('share')} colors={colors} onPress={share} />
           </View>
 
-          {(place.address || phone || website) && (
+          {/* Teléfono y web ya tienen su botón arriba ("Llamar", "Sitio web"):
+              acá sólo va la dirección, con el mapa debajo */}
+          {place.address && (
             <View style={[styles.section, { borderTopColor: colors.border }]}>
-              {place.address && <InfoRow icon="location-outline" text={place.address} colors={colors} />}
-              {phone ? (
-                <InfoRow icon="call-outline" text={place.phone} colors={colors} onPress={() => openUrl(`tel:${phone}`)} />
-              ) : null}
-              {website && (
-                <InfoRow icon="globe-outline" text={formatDomain(place.website)} colors={colors} onPress={() => openUrl(website)} />
-              )}
+              <InfoRow icon="location-outline" text={place.address} colors={colors} />
+            </View>
+          )}
+
+          {hasMap ? (
+            // Debajo de la dirección, para ubicarla de un vistazo. No es interactivo:
+            // tocarlo abre el lugar en la pantalla de mapa
+            <TouchableOpacity
+              style={styles.mapContainer}
+              activeOpacity={0.85}
+              onPress={() => goToMap(navigation, { focus: place })}
+            >
+              <LeafletMap
+                style={StyleSheet.absoluteFill}
+                initialRegion={{
+                  latitude: place.lat, longitude: place.lng,
+                  latitudeDelta: 0.006, longitudeDelta: 0.006,
+                }}
+                markers={[{ id: place.id, lat: place.lat, lng: place.lng, name: place.name, category: place.category }]}
+                isDark={isDark}
+                interactive={false}
+              />
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.mapContainer, styles.noMap, { backgroundColor: colors.noMapBg }]}>
+              <Ionicons name="map-outline" size={28} color={colors.noMapText} />
+              <Text style={[styles.noMapText, { color: colors.noMapText }]}>{t('location_unavailable')}</Text>
             </View>
           )}
 
@@ -254,44 +300,9 @@ export default function PlaceDetailScreen({ route, navigation }) {
             </View>
           )}
 
-          <TouchableOpacity
-            style={[styles.addBtn, { borderColor: colors.borderMid }]}
-            onPress={openRoutePicker}
-            activeOpacity={0.85}
-          >
-            {/* Ícono dentro del Text: ocupa todo el ancho y sigue centrado */}
-            <Text style={[styles.addBtnText, { color: colors.text }]}>
-              <Ionicons name="add-circle-outline" size={19} color={colors.text} />
-              {'  '}{t('add_to_route')}
-            </Text>
-          </TouchableOpacity>
         </View>
 
-        {hasMap ? (
-          // El mapa no es interactivo: tocarlo abre el lugar en la pantalla de mapa
-          <TouchableOpacity
-            style={styles.mapContainer}
-            activeOpacity={0.85}
-            onPress={() => goToMap(navigation, { focus: place })}
-          >
-            <LeafletMap
-              style={StyleSheet.absoluteFill}
-              initialRegion={{
-                latitude: place.lat, longitude: place.lng,
-                latitudeDelta: 0.006, longitudeDelta: 0.006,
-              }}
-              markers={[{ id: place.id, lat: place.lat, lng: place.lng, name: place.name, category: place.category }]}
-              isDark={isDark}
-              interactive={false}
-            />
-          </TouchableOpacity>
-        ) : (
-          <View style={[styles.mapContainer, styles.noMap, { backgroundColor: colors.noMapBg }]}>
-            <Ionicons name="map-outline" size={28} color={colors.noMapText} />
-            <Text style={[styles.noMapText, { color: colors.noMapText }]}>{t('location_unavailable')}</Text>
-          </View>
-        )}
-      </ScrollView>
+      </Animated.ScrollView>
 
       <AddToRouteModal
         visible={routePickerVisible}
@@ -358,15 +369,9 @@ const styles = StyleSheet.create({
   hoursToday: { fontWeight: '700' },
   hoursAlways: { fontSize: 14.5, marginTop: -4 },
 
-  addBtn: {
-    borderWidth: 1, borderRadius: 26, paddingVertical: 13, paddingHorizontal: 12, marginTop: 22,
-  },
-  addBtnText: { textAlign: 'center', fontSize: 15, fontWeight: '600' },
-
   mapContainer: {
-    height: 180,
-    marginHorizontal: 16,
-    marginTop: 20,
+    height: 170,
+    marginTop: 16,
     borderRadius: 14,
     overflow: 'hidden',
   },

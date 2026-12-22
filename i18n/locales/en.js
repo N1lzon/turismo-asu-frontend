@@ -134,6 +134,7 @@ export default {
   share: 'Share',
   weekly_hours: 'Opening hours',
   add_to_route: 'Add to a route',
+  add_to_route_short: 'Add to route',
   added_to_route: 'Added to “{{name}}”',
   already_in_route: 'Already in “{{name}}”',
   save_error: 'Could not save. Please try again.',

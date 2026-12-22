@@ -25,12 +25,6 @@ export function formatDuration(seconds, t) {
   return text.replace(/ /g, ' ');
 }
 
-// Dominio legible de una URL: "https://www.ejemplo.com.py/menu" -> "ejemplo.com.py"
-export function formatDomain(url) {
-  if (!url) return null;
-  return url.replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0] || url;
-}
-
 // URL abrible: el backend a veces guarda la web sin protocolo
 export function toAbsoluteUrl(url) {
   if (!url) return null;
