@@ -28,8 +28,9 @@ const ASUNCION = {
   longitudeDelta: 0.05,
 };
 
-// Radio de los cercanos al abrir el mapa o al centrar en el usuario
-const NEARBY_RADIUS = 1000;
+// Radio de los cercanos al abrir el mapa o al centrar en el usuario (el mismo
+// que Inicio y Explorar)
+const NEARBY_RADIUS = 2000;
 // Límites del radio de "Buscar en esta zona": con el mapa muy alejado se
 // bajarían cientos de lugares y los marcadores taparían todo
 const AREA_MIN_RADIUS = 500;

@@ -32,6 +32,7 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
       .map((m) => ({
         id: String(m.id), lat: m.lat, lng: m.lng,
         color: m.category ? getCategory(m.category).color : '#E8611A',
+        icon: m.category ?? null,
         ...(withPlacePopups ? { title: m.name, description: m.address } : {}),
       })),
     ...routeMarkers
@@ -71,6 +72,16 @@ body.dark,body.dark #map{background:${MAP_BG_DARK}}
 .leaflet-control-attribution{font:10px/1.4 sans-serif;padding:1px 5px;background:rgba(255,255,255,.75)!important;color:#555}
 body.dark .leaflet-control-attribution{background:rgba(0,0,0,.6)!important;color:#bbb}
 body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6)}
+/* Marcador de lugar: círculo del color de la categoría con su ícono */
+.pin{width:28px;height:28px;border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.pin svg{width:15px;height:15px;fill:#fff}
+/* Con el mapa alejado se achican, para que no se tapen tanto entre sí */
+.far .pin{transform:scale(.78)}
+/* Ubicación del usuario: punto azul con halo que late, distinto de cualquier lugar */
+.me{position:relative;width:44px;height:44px}
+.me-halo{position:absolute;inset:0;border-radius:50%;background:rgba(66,133,244,.35);animation:mePulse 2s ease-out infinite}
+.me-dot{position:absolute;left:13px;top:13px;width:18px;height:18px;border-radius:50%;background:#4285F4;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+@keyframes mePulse{0%{transform:scale(.4);opacity:1}100%{transform:scale(1);opacity:0}}
 </style>
 </head>
 <body class="${isDark ? 'dark' : ''}">
@@ -91,12 +102,29 @@ function postRN(obj){
   try{window.ReactNativeWebView.postMessage(JSON.stringify(obj));}catch(e){}
 }
 
-function pinIcon(color){
-  return L.divIcon({
-    html:'<div style="width:18px;height:18px;border-radius:50%;background:'+(color||'#E8611A')+';border:2.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35)"></div>',
-    className:'',iconSize:[18,18],iconAnchor:[9,9],popupAnchor:[0,-12]
+// Íconos de categoría (trazos de Material Icons, en una grilla de 24x24): los
+// mismos que en las listas, para reconocer en el mapa qué es cada lugar
+var ICONS={
+  gastronomia:'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
+  lugares:'M17 11V3H7v4H3v14h8v-4h2v4h8V11h-4zM7 19H5v-2h2v2zm0-4H5v-2h2v2zm0-4H5V9h2v2zm4 4H9v-2h2v2zm0-4H9V9h2v2zm0-4H9V5h2v2zm4 8h-2v-2h2v2zm0-4h-2V9h2v2zm0-4h-2V5h2v2zm4 12h-2v-2h2v2zm0-4h-2v-2h2v2z',
+  hoteles:'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z',
+  _:'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z'
+};
+var pinCache={};
+function pinIcon(color,icon){
+  var key=(color||'')+'|'+(icon||'');
+  if(pinCache[key])return pinCache[key];
+  var path=ICONS[icon]||ICONS._;
+  return pinCache[key]=L.divIcon({
+    html:'<div class="pin" style="background:'+(color||'#E8611A')+'"><svg viewBox="0 0 24 24"><path d="'+path+'"/></svg></div>',
+    className:'',iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-16]
   });
 }
+
+var meIcon=L.divIcon({
+  html:'<div class="me"><div class="me-halo"></div><div class="me-dot"></div></div>',
+  className:'',iconSize:[44,44],iconAnchor:[22,22]
+});
 
 function numberedIcon(n){
   return L.divIcon({
@@ -121,7 +149,7 @@ function handleMessage(e){
     markersMap={};
     (d.markers||[]).forEach(function(m){
       if(m.lat==null||m.lng==null)return;
-      var icon=m.label!=null?numberedIcon(m.label):pinIcon(m.color);
+      var icon=m.label!=null?numberedIcon(m.label):pinIcon(m.color,m.icon);
       var mk=L.marker([m.lat,m.lng],{icon:icon}).addTo(map);
       if(m.title)mk.bindPopup('<b>'+m.title+'</b>'+(m.description?'<br/>'+m.description:''));
       mk.on('click',function(){postRN({type:'markerPress',id:m.id});});
@@ -134,7 +162,8 @@ function handleMessage(e){
     }
   } else if(d.type==='setUserLocation'){
     if(userLayer){userLayer.remove();}
-    userLayer=L.circleMarker([d.lat,d.lng],{radius:8,fillColor:'#4285F4',fillOpacity:1,color:'#fff',weight:2.5}).addTo(map);
+    // Por encima de los lugares y sin capturar toques (no tapa un lugar cercano)
+    userLayer=L.marker([d.lat,d.lng],{icon:meIcon,zIndexOffset:1000,interactive:false,keyboard:false}).addTo(map);
   } else if(d.type==='setDark'){
     document.body.classList.toggle('dark',!!d.dark);
   } else if(d.type==='clearUserLocation'){
@@ -145,6 +174,10 @@ function handleMessage(e){
 }
 
 map.on('click',function(){postRN({type:'mapPress'});});
+
+function updateFar(){map.getContainer().classList.toggle('far',map.getZoom()<15);}
+map.on('zoomend',updateFar);
+updateFar();
 
 // Sólo interesan los movimientos hechos por el usuario (arrastre o pellizco),
 // no los de animateToRegion/fitToCoordinates: se marca el toque y se avisa al
