@@ -18,7 +18,7 @@ import { formatShortDistance, formatDuration } from '../format';
 import { isOpen, formatTodayHours, formatDistance } from '../place';
 import { getCategory } from '../category';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 import { FLOATING_MAX_WIDTH } from '../layout';
 
 const ASUNCION = {
@@ -37,6 +37,9 @@ const AREA_MIN_RADIUS = 500;
 const AREA_MAX_RADIUS = 3000;
 
 const FIT_PADDING = { edgePadding: { top: 80, right: 50, bottom: 120, left: 50 }, animated: true };
+
+// Nombre visible de cada pestaña, para el botón que vuelve a la de origen
+const TAB_LABEL_KEYS = { Inicio: 'tab_home', Opciones: 'tab_options' };
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -150,7 +153,7 @@ function DestinationCard({ place, info, fromCenter, onClose, onDetails, onOpenMa
         </View>
       ) : (
         <View style={styles.destStats}>
-          <ActivityIndicator size="small" color="#E8611A" />
+          <ActivityIndicator size="small" color={PRIMARY} />
           <Text style={[styles.destStatText, { color: colors.textSub }]}>{t('calculating')}</Text>
         </View>
       )}
@@ -594,8 +597,8 @@ export default function MapScreen({ route, navigation }) {
       accessibilityLabel={t('center_on_me')}
     >
       {locating
-        ? <ActivityIndicator size="small" color="#E8611A" />
-        : <Ionicons name={hasFix ? 'locate' : 'locate-outline'} size={25} color="#E8611A" />
+        ? <ActivityIndicator size="small" color={PRIMARY} />
+        : <Ionicons name={hasFix ? 'locate' : 'locate-outline'} size={25} color={PRIMARY} />
       }
     </TouchableOpacity>
   );
@@ -626,9 +629,12 @@ export default function MapScreen({ route, navigation }) {
               onPress={goBackToOrigin}
               activeOpacity={0.8}
               accessibilityRole="button"
+              accessibilityLabel={`${t('back')}: ${t(TAB_LABEL_KEYS[returnTo] ?? 'back')}`}
             >
-              <Ionicons name="arrow-back" size={18} color="#E8611A" />
-              <FitText style={[styles.backPillText, { color: colors.text }]}>{t('back')}</FitText>
+              <Ionicons name="arrow-back" size={18} color={PRIMARY} />
+              {/* Dice a dónde vuelve ("Inicio"): "Volver" solo no aclaraba que se
+                  cambió de pestaña */}
+              <FitText style={[styles.backPillText, { color: colors.text }]}>{t(TAB_LABEL_KEYS[returnTo] ?? 'back')}</FitText>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -648,7 +654,7 @@ export default function MapScreen({ route, navigation }) {
         <View style={styles.topCenter} pointerEvents="box-none">
           {loading ? (
             <View style={[styles.loadingPill, { backgroundColor: colors.mapSearchBg }]}>
-              <ActivityIndicator color="#E8611A" />
+              <ActivityIndicator color={PRIMARY} />
             </View>
           ) : pendingArea && !showingRoute ? (
             <TouchableOpacity
@@ -656,7 +662,7 @@ export default function MapScreen({ route, navigation }) {
               onPress={searchPendingArea}
               activeOpacity={0.85}
             >
-              <Ionicons name="search" size={18} color="#E8611A" />
+              <Ionicons name="search" size={18} color={PRIMARY} />
               <FitText style={styles.areaBtnText}>{t('search_this_area')}</FitText>
             </TouchableOpacity>
           ) : null}
@@ -770,7 +776,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15, shadowRadius: 4, elevation: 4,
   },
-  areaBtnText: { color: '#E8611A', fontSize: 15.5, fontWeight: '600' },
+  areaBtnText: { color: PRIMARY, fontSize: 15.5, fontWeight: '600' },
 
   bottomRow: {
     position: 'absolute', bottom: 24, left: 16, right: 16,
@@ -800,7 +806,7 @@ const styles = StyleSheet.create({
     borderRadius: 26, paddingVertical: 14, paddingHorizontal: 8,
   },
   previewBtnOutline: { borderWidth: 1 },
-  previewBtnPrimary: { backgroundColor: '#E8611A' },
+  previewBtnPrimary: { backgroundColor: PRIMARY },
   previewBtnText: { textAlign: 'center', fontSize: 15, fontWeight: '600' },
 
   destPhoto: { width: 52, height: 52, borderRadius: 12 },
@@ -822,7 +828,7 @@ const styles = StyleSheet.create({
   },
   newRouteBtn: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#E8611A', borderRadius: 32,
+    backgroundColor: PRIMARY, borderRadius: 32,
     paddingVertical: 17, paddingHorizontal: 32, gap: 7,
     shadowColor: '#000', shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2, shadowRadius: 5, elevation: 5,

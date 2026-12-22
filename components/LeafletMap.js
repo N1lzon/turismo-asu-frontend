@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LEAFLET_JS, LEAFLET_CSS } from '../assets/leafletBundle';
 import { getCategory } from '../category';
+import { PRIMARY } from '../theme';
 
 function regionToZoom(region) {
   return Math.max(1, Math.min(18, Math.round(Math.log2(360 / region.latitudeDelta))));
@@ -31,7 +32,7 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
       .filter((m) => m.lat != null && m.lng != null)
       .map((m) => ({
         id: String(m.id), lat: m.lat, lng: m.lng,
-        color: m.category ? getCategory(m.category).color : '#E8611A',
+        color: m.category ? getCategory(m.category).color : PRIMARY,
         icon: m.category ?? null,
         ...(withPlacePopups ? { title: m.name, description: m.address } : {}),
       })),
@@ -116,7 +117,7 @@ function pinIcon(color,icon){
   if(pinCache[key])return pinCache[key];
   var path=ICONS[icon]||ICONS._;
   return pinCache[key]=L.divIcon({
-    html:'<div class="pin" style="background:'+(color||'#E8611A')+'"><svg viewBox="0 0 24 24"><path d="'+path+'"/></svg></div>',
+    html:'<div class="pin" style="background:'+(color||'${PRIMARY}')+'"><svg viewBox="0 0 24 24"><path d="'+path+'"/></svg></div>',
     className:'',iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-16]
   });
 }
@@ -128,7 +129,7 @@ var meIcon=L.divIcon({
 
 function numberedIcon(n){
   return L.divIcon({
-    html:'<div style="width:32px;height:32px;border-radius:50%;background:#E8611A;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;box-shadow:0 2px 4px rgba(0,0,0,.3)">'+n+'</div>',
+    html:'<div style="width:32px;height:32px;border-radius:50%;background:${PRIMARY};border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;box-shadow:0 2px 4px rgba(0,0,0,.3)">'+n+'</div>',
     className:'',iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-18]
   });
 }
@@ -158,7 +159,7 @@ function handleMessage(e){
   } else if(d.type==='setPolyline'){
     if(polylineLayer){polylineLayer.remove();polylineLayer=null;}
     if(d.coords&&d.coords.length>1){
-      polylineLayer=L.polyline(d.coords.map(function(c){return[c.latitude,c.longitude];}),{color:'#E8611A',weight:4}).addTo(map);
+      polylineLayer=L.polyline(d.coords.map(function(c){return[c.latitude,c.longitude];}),{color:'${PRIMARY}',weight:4}).addTo(map);
     }
   } else if(d.type==='setUserLocation'){
     if(userLayer){userLayer.remove();}

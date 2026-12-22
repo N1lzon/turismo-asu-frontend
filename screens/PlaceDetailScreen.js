@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   View, ScrollView, TouchableOpacity, StyleSheet, Animated,
-  Linking, Share, Modal, Pressable, ToastAndroid, Alert,
+  Linking, Share, ToastAndroid, Alert,
 } from 'react-native';
 import Text from '../components/AppText';
 import LeafletMap from '../components/LeafletMap';
 import PlacePhoto from '../components/PlacePhoto';
+import Dialog, { DialogItem } from '../components/Dialog';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BASE_URL, apiFetch } from '../config';
@@ -16,8 +17,8 @@ import { useLocation } from '../location';
 import { isOpen, formatTodayHours, formatDistance, getWeeklyHours, isAlwaysOpen } from '../place';
 import { loadUserRoutes, addPlaceToUserRoute, goToMap, goToRouteEditor } from '../userRoutes';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
-import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
+import { useTheme, PRIMARY } from '../theme';
+import { centeredContent } from '../layout';
 
 function ActionButton({ icon, label, onPress, primary, colors }) {
   return (
@@ -26,7 +27,7 @@ function ActionButton({ icon, label, onPress, primary, colors }) {
         styles.actionIcon,
         primary ? styles.actionIconPrimary : { borderColor: colors.borderMid },
       ]}>
-        <Ionicons name={icon} size={20} color={primary ? '#fff' : '#E8611A'} />
+        <Ionicons name={icon} size={20} color={primary ? '#fff' : PRIMARY} />
       </View>
       <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>{label}</Text>
     </TouchableOpacity>
@@ -36,7 +37,7 @@ function ActionButton({ icon, label, onPress, primary, colors }) {
 function InfoRow({ icon, text, colors }) {
   return (
     <View style={styles.infoRow}>
-      <Ionicons name={icon} size={19} color="#E8611A" />
+      <Ionicons name={icon} size={19} color={PRIMARY} />
       <Text style={[styles.infoText, { color: colors.text }]}>{text}</Text>
     </View>
   );
@@ -45,42 +46,23 @@ function InfoRow({ icon, text, colors }) {
 // Selector de ruta para agregar el lugar: una nueva o una de "Mis rutas"
 function AddToRouteModal({ visible, onClose, onNewRoute, onPickRoute, routes, colors, t }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
-          <Text style={[styles.modalTitle, { color: colors.textSub, borderBottomColor: colors.modalBorder }]}>
-            {t('add_to_route')}
-          </Text>
-          <ScrollView style={styles.modalList}>
-            <TouchableOpacity
-              style={[styles.modalItem, { borderBottomColor: colors.border }]}
-              onPress={onNewRoute}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="add-circle-outline" size={20} color="#E8611A" />
-              <Text style={[styles.modalItemText, { color: '#E8611A' }]}>{t('new_route')}</Text>
-            </TouchableOpacity>
-            {routes.map((r) => (
-              <TouchableOpacity
-                key={r.id}
-                style={[styles.modalItem, { borderBottomColor: colors.border }]}
-                onPress={() => onPickRoute(r)}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="map-outline" size={19} color={colors.textSub} />
-                <Text style={[styles.modalItemText, { color: colors.text }]} numberOfLines={1}>{r.name}</Text>
-                <Text style={[styles.modalItemMeta, { color: colors.textMuted }]}>
-                  {t(r.places?.length === 1 ? 'stops_count_one' : 'stops_count', { n: r.places?.length ?? 0 })}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          <TouchableOpacity style={styles.modalCancelBtn} onPress={onClose}>
-            <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
-          </TouchableOpacity>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog visible={visible} onClose={onClose} title={t('add_to_route')} cancelLabel={t('cancel')} style={styles.routeDialog}>
+      <ScrollView style={styles.modalList}>
+        <DialogItem style={styles.routeItem} onPress={onNewRoute}>
+          <Ionicons name="add-circle-outline" size={20} color={PRIMARY} />
+          <Text style={[styles.modalItemText, { color: PRIMARY }]}>{t('new_route')}</Text>
+        </DialogItem>
+        {routes.map((r) => (
+          <DialogItem key={r.id} style={styles.routeItem} onPress={() => onPickRoute(r)}>
+            <Ionicons name="map-outline" size={19} color={colors.textSub} />
+            <Text style={[styles.modalItemText, { color: colors.text }]} numberOfLines={1}>{r.name}</Text>
+            <Text style={[styles.modalItemMeta, { color: colors.textMuted }]}>
+              {t(r.places?.length === 1 ? 'stops_count_one' : 'stops_count', { n: r.places?.length ?? 0 })}
+            </Text>
+          </DialogItem>
+        ))}
+      </ScrollView>
+    </Dialog>
   );
 }
 
@@ -283,14 +265,14 @@ export default function PlaceDetailScreen({ route, navigation }) {
                 <View key={dayIndex} style={styles.hoursRow}>
                   <Text style={[
                     styles.hoursDay,
-                    { color: isToday ? '#E8611A' : colors.text },
+                    { color: isToday ? PRIMARY : colors.text },
                     isToday && styles.hoursToday,
                   ]}>
                     {t(`day_${dayIndex}`)}
                   </Text>
                   <Text style={[
                     styles.hoursText,
-                    { color: isToday ? '#E8611A' : colors.textSub },
+                    { color: isToday ? PRIMARY : colors.textSub },
                     isToday && styles.hoursToday,
                   ]}>
                     {text ?? '—'}
@@ -350,7 +332,7 @@ const styles = StyleSheet.create({
     width: 46, height: 46, borderRadius: 23, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center',
   },
-  actionIconPrimary: { backgroundColor: '#E8611A', borderColor: '#E8611A' },
+  actionIconPrimary: { backgroundColor: PRIMARY, borderColor: PRIMARY },
   actionLabel: { alignSelf: 'stretch', textAlign: 'center', fontSize: 12, fontWeight: '500' },
 
   section: {
@@ -378,40 +360,10 @@ const styles = StyleSheet.create({
   noMap: { alignItems: 'center', justifyContent: 'center', gap: 8 },
   noMapText: { alignSelf: 'stretch', textAlign: 'center', fontSize: 13 },
 
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalBox: {
-    width: '82%',
-    maxWidth: MODAL_MAX_WIDTH,
-    maxHeight: '70%',
-    borderRadius: 16,
-    paddingTop: 20,
-    paddingBottom: 8,
-    overflow: 'hidden',
-  },
-  modalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 20,
-  },
+  // Con muchas rutas guardadas la lista scrollea dentro del diálogo
+  routeDialog: { maxHeight: '70%' },
   modalList: { flexGrow: 0 },
-  modalItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  routeItem: { gap: 12 },
   modalItemText: { flex: 1, fontSize: 15.5, fontWeight: '500' },
   modalItemMeta: { minWidth: 76, textAlign: 'right', fontSize: 12.5 },
-  modalCancelBtn: { paddingVertical: 14 },
-  modalCancelText: { textAlign: 'center', fontSize: 15 },
 });

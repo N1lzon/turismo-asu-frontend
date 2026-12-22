@@ -6,7 +6,7 @@ import {
 import Text, { IconLabel } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 import { FLOATING_MAX_WIDTH } from '../layout';
 
 // Alto visible cuando el panel está plegado: asa, título y la primera parada
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   stopRail: { width: 30, alignItems: 'center' },
   stopBadge: {
     width: 26, height: 26, borderRadius: 13,
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     alignItems: 'center', justifyContent: 'center',
   },
   stopBadgeText: { alignSelf: 'stretch', textAlign: 'center', color: '#fff', fontSize: 12, fontWeight: '700' },
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginTop: 10,
   },
-  btnPrimary: { backgroundColor: '#E8611A', marginTop: 6 },
+  btnPrimary: { backgroundColor: PRIMARY, marginTop: 6 },
   btnPrimaryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   btnOutline: { borderWidth: 1, backgroundColor: 'transparent' },
   btnOutlineText: { fontSize: 15, fontWeight: '600' },

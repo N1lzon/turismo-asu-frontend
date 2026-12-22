@@ -18,7 +18,7 @@ import { useLocation } from '../location';
 import { goToMap } from '../userRoutes';
 import { toggleRoutePlace, isInRoute, routePlaceCount } from '../routePicker';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 import { centeredContent } from '../layout';
 
 // Al abrir se precargan los lugares a esta distancia (lo mismo que Inicio).
@@ -215,7 +215,7 @@ export default function SearchScreen({ navigation, route }) {
           <Ionicons
             name={picked ? 'checkmark-circle' : 'add-circle-outline'}
             size={30}
-            color={picked ? colors.openColor : '#E8611A'}
+            color={picked ? colors.openColor : PRIMARY}
           />
         )}
       </TouchableOpacity>
@@ -307,7 +307,7 @@ export default function SearchScreen({ navigation, route }) {
           autoCorrect={false}
         />
         {loading && items.length > 0 && (
-          <ActivityIndicator size="small" color="#E8611A" style={styles.headerSpinner} />
+          <ActivityIndicator size="small" color={PRIMARY} style={styles.headerSpinner} />
         )}
         {query.length > 0 && (
           <TouchableOpacity onPress={clear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('clear_search')}>
@@ -346,7 +346,7 @@ export default function SearchScreen({ navigation, route }) {
           disabled={items.length === 0}
           activeOpacity={0.8}
         >
-          <Ionicons name="map-outline" size={16} color={items.length === 0 ? colors.textMuted : '#E8611A'} />
+          <Ionicons name="map-outline" size={16} color={items.length === 0 ? colors.textMuted : PRIMARY} />
           <FitText style={[styles.mapBtnText, { color: items.length === 0 ? colors.textMuted : colors.text }]}>
             {t('view_on_map')}
           </FitText>
@@ -357,7 +357,7 @@ export default function SearchScreen({ navigation, route }) {
       <View ref={bodyRef} style={styles.body} collapsable={false}>
       <View style={[styles.body, { marginBottom: keyboardInset }]}>
       {showSpinner
-        ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
+        ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color={PRIMARY} />
         : (
           <FlatList
             data={items}
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', borderWidth: 1, borderRadius: 18, padding: 2,
   },
   segmentBtn: { borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12 },
-  segmentBtnActive: { backgroundColor: '#E8611A' },
+  segmentBtnActive: { backgroundColor: PRIMARY },
   segmentText: { fontSize: 13, fontWeight: '600' },
   mapBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
@@ -436,12 +436,12 @@ const styles = StyleSheet.create({
   itemCategory: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   itemMeta: { fontSize: 14, marginTop: 2, flexShrink: 1 },
   distance: { alignItems: 'center', flexShrink: 0, minWidth: 62 },
-  distanceText: { color: '#E8611A', fontSize: 17, fontWeight: '700' },
+  distanceText: { color: PRIMARY, fontSize: 17, fontWeight: '700' },
   empty: { alignItems: 'center', marginTop: 50, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   emptyText: { textAlign: 'center', fontSize: 14 },
   emptyBtn: {
-    marginTop: 16, backgroundColor: '#E8611A', borderRadius: 20,
+    marginTop: 16, backgroundColor: PRIMARY, borderRadius: 20,
     paddingVertical: 10, paddingHorizontal: 18,
   },
   emptyBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   pickBar: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   pickBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#E8611A', borderRadius: 26, paddingVertical: 14,
+    backgroundColor: PRIMARY, borderRadius: 26, paddingVertical: 14,
   },
   pickBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

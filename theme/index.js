@@ -2,6 +2,11 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// Color de la marca (botones principales, íconos, pestaña activa) y el de las
+// acciones destructivas. Son iguales en ambos temas: se importan directo
+export const PRIMARY = '#E8611A';
+export const DANGER = '#E8344E';
+
 export const lightColors = {
   bg: '#ffffff',
   card: '#ffffff',
@@ -22,7 +27,7 @@ export const lightColors = {
   noMapText: '#bbbbbb',
   backIcon: '#333333',
   openColor: '#22A55A',
-  closedColor: '#E8344E',
+  closedColor: DANGER,
   chevron: '#cccccc',
 };
 

@@ -2,17 +2,18 @@ import { useState, useRef, useEffect } from 'react';
 import {
   View, TextInput,
   TouchableOpacity, StyleSheet,
-  Keyboard, PanResponder, ScrollView, Modal, Pressable, ToastAndroid,
+  Keyboard, PanResponder, ScrollView, ToastAndroid,
 } from 'react-native';
 import Text, { FitText, IconLabel } from '../components/AppText';
 import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { registerRoutePicker } from '../routePicker';
+import Dialog, { DialogMessage } from '../components/Dialog';
 import { upsertUserRoute } from '../userRoutes';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
-import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
+import { useTheme, PRIMARY, DANGER } from '../theme';
+import { centeredContent } from '../layout';
 
 const ITEM_HEIGHT = 64;
 // Tiempo que queda disponible "Deshacer" tras quitar un lugar
@@ -28,7 +29,7 @@ function DeleteBackground() {
   );
 }
 const deleteStyle = StyleSheet.create({
-  bg: { width: 80, backgroundColor: '#E8344E', justifyContent: 'center', alignItems: 'center' },
+  bg: { width: 80, backgroundColor: DANGER, justifyContent: 'center', alignItems: 'center' },
 });
 
 function DragHandle({ itemId, indexRef, callbacks }) {
@@ -300,7 +301,7 @@ export default function RouteEditorScreen({ route, navigation }) {
         <Text style={[styles.searchInput, { color: colors.placeholder }]} numberOfLines={1}>
           {t('search_placeholder')}
         </Text>
-        <Ionicons name="add-circle" size={22} color="#E8611A" />
+        <Ionicons name="add-circle" size={22} color={PRIMARY} />
       </TouchableOpacity>
 
         <ScrollView
@@ -357,63 +358,39 @@ export default function RouteEditorScreen({ route, navigation }) {
       )}
 
       {/* Confirmación al salir con cambios sin guardar */}
-      <Modal
+      <Dialog
         visible={pendingLeave !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPendingLeave(null)}
+        onClose={() => setPendingLeave(null)}
+        title={t('discard_changes_title')}
+        actions={[
+          { label: t('keep_editing'), onPress: () => setPendingLeave(null) },
+          { label: t('discard'), onPress: discardAndLeave, color: DANGER, bold: true },
+        ]}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setPendingLeave(null)}>
-          <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: colors.text, borderBottomColor: colors.border }]}>
-              {t('discard_changes_title')}
-            </Text>
-            <Text style={[styles.modalMsg, { color: colors.textSub }]}>{t('discard_changes_msg')}</Text>
-            <View style={[styles.modalBtns, { borderTopColor: colors.border }]}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setPendingLeave(null)}>
-                <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('keep_editing')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirmBtn} onPress={discardAndLeave}>
-                <Text style={[styles.modalConfirmText, { color: '#E8344E' }]}>{t('discard')}</Text>
-              </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <DialogMessage confirm>{t('discard_changes_msg')}</DialogMessage>
+      </Dialog>
 
-      {/* Modal de guardado */}
-      <Modal
+      {/* Nombre de la ruta al guardar */}
+      <Dialog
         visible={saveModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSaveModalVisible(false)}
+        onClose={() => setSaveModalVisible(false)}
+        title={t('save_route_title')}
+        actions={[
+          { label: t('cancel'), onPress: () => setSaveModalVisible(false) },
+          { label: t('save'), onPress: handleSave, color: PRIMARY, bold: true },
+        ]}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setSaveModalVisible(false)}>
-          <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: colors.text, borderBottomColor: colors.border }]}>
-              {t('save_route_title')}
-            </Text>
-            <TextInput
-              style={[styles.modalInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]}
-              placeholder={t('route_name_placeholder_input')}
-              placeholderTextColor={colors.placeholder}
-              value={routeName}
-              onChangeText={setRouteName}
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={handleSave}
-            />
-            <View style={[styles.modalBtns, { borderTopColor: colors.border }]}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setSaveModalVisible(false)}>
-                <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirmBtn} onPress={handleSave}>
-                <Text style={styles.modalConfirmText}>{t('save')}</Text>
-              </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <TextInput
+          style={[styles.modalInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]}
+          placeholder={t('route_name_placeholder_input')}
+          placeholderTextColor={colors.placeholder}
+          value={routeName}
+          onChangeText={setRouteName}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={handleSave}
+        />
+      </Dialog>
 
     </SafeAreaView>
   );
@@ -432,7 +409,7 @@ const styles = StyleSheet.create({
   headerBtn: { width: 52, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerBtnRight: { minWidth: 64, height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
-  saveText: { color: '#E8611A', fontSize: 16, fontWeight: '600' },
+  saveText: { color: PRIMARY, fontSize: 16, fontWeight: '600' },
 
   searchBar: {
     flexDirection: 'row',
@@ -492,32 +469,6 @@ const styles = StyleSheet.create({
   viewMapBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
   // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalBox: {
-    width: '82%',
-    maxWidth: MODAL_MAX_WIDTH,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  modalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalMsg: {
-    fontSize: 14,
-    lineHeight: 19,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-  },
   modalInput: {
     marginHorizontal: 20,
     marginVertical: 16,
@@ -527,22 +478,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 15,
   },
-  modalBtns: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  modalCancelBtn: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-    paddingVertical: 14,
-  },
-  modalCancelText: { textAlign: 'center', fontSize: 15 },
-  modalConfirmBtn: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-    paddingVertical: 14,
-  },
-  modalConfirmText: { textAlign: 'center', fontSize: 15, fontWeight: '600', color: '#E8611A' },
 });

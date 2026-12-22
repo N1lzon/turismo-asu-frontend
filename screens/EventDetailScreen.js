@@ -9,13 +9,13 @@ import PlacePhoto from '../components/PlacePhoto';
 import { goToMap } from '../userRoutes';
 import { formatEventDate, formatEventTime } from '../place';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 import { centeredContent } from '../layout';
 
 function InfoRow({ icon, text, colors }) {
   return (
     <View style={styles.infoRow}>
-      <Ionicons name={icon} size={18} color="#E8611A" />
+      <Ionicons name={icon} size={18} color={PRIMARY} />
       <Text style={[styles.infoText, { color: colors.text }]}>{text}</Text>
     </View>
   );
@@ -45,7 +45,7 @@ export default function EventDetailScreen({ route, navigation }) {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <PlacePhoto item={event} style={styles.photo} iconSize={56} icon="calendar" color="#E8611A" />
+        <PlacePhoto item={event} style={styles.photo} iconSize={56} icon="calendar" color={PRIMARY} />
 
         <View style={styles.details}>
           <Text style={[styles.name, { color: colors.text }]}>{event.name}</Text>
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   dirBtn: {
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 28,
     paddingVertical: 15,
     paddingHorizontal: 12,

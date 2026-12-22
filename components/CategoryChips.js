@@ -3,9 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { FitText } from './AppText';
 import { PLACE_CATEGORIES } from '../category';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 
-const ALL = { key: 'all', tKey: 'all_categories', color: '#E8611A' };
+const ALL = { key: 'all', tKey: 'all_categories', color: PRIMARY };
 
 // Filtro por categoría (Todos / Gastronomía / Lugares / Hospedaje), el mismo en
 // el mapa y en Explorar. `background` es el color de los chips inactivos: sobre

@@ -1,13 +1,14 @@
 import { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View, ScrollView, TouchableOpacity,
-  StyleSheet, useWindowDimensions, Modal, Pressable, ToastAndroid,
+  StyleSheet, useWindowDimensions, ToastAndroid,
 } from 'react-native';
 import Text, { FitText, IconLabel } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import LeafletMap, { boundsRegion } from '../components/LeafletMap';
+import Dialog, { DialogItem, DialogMessage, DialogDestructive } from '../components/Dialog';
 import { fetchRouteOrStraight } from '../osrm';
 import { formatKm, formatShortDistance } from '../format';
 import { useLocation } from '../location';
@@ -15,8 +16,8 @@ import {
   loadUserRoutes, upsertUserRoute, deleteUserRoute, withGeometry, goToMap, goToRouteEditor,
 } from '../userRoutes';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
-import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
+import { useTheme, PRIMARY, DANGER } from '../theme';
+import { centeredContent } from '../layout';
 
 // Proporción de la pantalla que ocupa el mapa
 const MAP_RATIO = 0.32;
@@ -166,18 +167,18 @@ export default function RouteDetailScreen({ route, navigation }) {
 
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
-            <Ionicons name="flag-outline" size={15} color="#E8611A" />
+            <Ionicons name="flag-outline" size={15} color={PRIMARY} />
             <FitText style={[styles.metaText, { color: colors.textSub }]}>{t(places.length === 1 ? 'stops_count_one' : 'stops_count', { n: places.length })}</FitText>
           </View>
           {totalDistance && (
             <View style={styles.metaItem}>
-              <Ionicons name="resize-outline" size={15} color="#E8611A" />
+              <Ionicons name="resize-outline" size={15} color={PRIMARY} />
               <FitText style={[styles.metaText, { color: colors.textSub }]}>{totalDistance}</FitText>
             </View>
           )}
           {startTime && (
             <View style={styles.metaItem}>
-              <Ionicons name="time-outline" size={15} color="#E8611A" />
+              <Ionicons name="time-outline" size={15} color={PRIMARY} />
               <FitText style={[styles.metaText, { color: colors.textSub }]}>{t('starts_at', { time: startTime })}</FitText>
             </View>
           )}
@@ -228,7 +229,7 @@ export default function RouteDetailScreen({ route, navigation }) {
                 onPress={() => setDeleteModalVisible(true)}
                 activeOpacity={0.85}
               >
-                <IconLabel icon="trash-outline" style={[styles.secondaryBtnText, { color: '#E8344E' }]}>{t('delete')}</IconLabel>
+                <IconLabel icon="trash-outline" style={[styles.secondaryBtnText, { color: DANGER }]}>{t('delete')}</IconLabel>
               </TouchableOpacity>
             </>
           ) : (
@@ -252,33 +253,15 @@ export default function RouteDetailScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      <Modal
+      <Dialog
         visible={deleteModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeleteModalVisible(false)}
+        onClose={() => setDeleteModalVisible(false)}
+        title={t('delete_route_title')}
+        cancelLabel={t('cancel')}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setDeleteModalVisible(false)}>
-          <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: colors.textSub, borderBottomColor: colors.modalBorder }]}>
-              {t('delete_route_title')}
-            </Text>
-            <View style={[styles.modalItem, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalMsg, { color: colors.textSub }]}>{t('delete_route_confirm')}</Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.modalItem, { borderBottomColor: colors.border }]}
-              onPress={confirmDelete}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.modalDestructiveText}>{t('delete')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setDeleteModalVisible(false)}>
-              <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <DialogItem><DialogMessage>{t('delete_route_confirm')}</DialogMessage></DialogItem>
+        <DialogDestructive label={t('delete')} onPress={confirmDelete} />
+      </Dialog>
     </View>
   );
 }
@@ -314,7 +297,7 @@ const styles = StyleSheet.create({
   },
   stopBadge: {
     width: 26, height: 26, borderRadius: 13,
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
@@ -341,44 +324,11 @@ const styles = StyleSheet.create({
   },
   secondaryBtnText: { fontSize: 14.5, fontWeight: '600' },
   mapBtn: {
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 28,
     paddingVertical: 15,
     paddingHorizontal: 12,
   },
   mapBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalBox: {
-    width: '82%',
-    maxWidth: MODAL_MAX_WIDTH,
-    borderRadius: 16,
-    paddingTop: 20,
-    paddingBottom: 8,
-    overflow: 'hidden',
-  },
-  modalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 20,
-  },
-  modalItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalMsg: { fontSize: 13, lineHeight: 18, flex: 1 },
-  modalDestructiveText: { flex: 1, textAlign: 'center', fontSize: 16, color: '#E8344E', fontWeight: '600' },
-  modalCancelBtn: { paddingVertical: 14 },
-  modalCancelText: { textAlign: 'center', fontSize: 15 },
 });

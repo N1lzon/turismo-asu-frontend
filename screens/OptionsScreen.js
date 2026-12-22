@@ -1,15 +1,17 @@
 import { useState, useMemo } from 'react';
 import {
   View, Image, StyleSheet,
-  TouchableOpacity, Modal, Pressable, Linking, Alert,
+  TouchableOpacity, Linking, Alert,
 } from 'react-native';
 import Text, { FitText } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
-import { MODAL_MAX_WIDTH, centeredContent } from '../layout';
+import { useTheme, PRIMARY, DANGER } from '../theme';
+import { centeredContent } from '../layout';
+import Dialog, { DialogItem, DialogMessage, DialogDestructive } from '../components/Dialog';
+import appConfig from '../app.json';
 
 const REPO_URL = 'https://github.com/N1lzon/turismo-asu-frontend';
 const DEVS = [
@@ -18,6 +20,10 @@ const DEVS = [
 ];
 
 const LOGO = require('../assets/logo.png');
+
+// La versión sale de la configuración de la app (la misma que usa el build), así
+// no hay que acordarse de cambiarla también acá
+const APP_VERSION = appConfig.expo.version;
 
 // Android puede medir el texto más angosto de lo que se dibuja y cortarlo. Por
 // eso las etiquetas ocupan todo el ancho disponible (ver estilos) en vez de
@@ -88,7 +94,7 @@ return (
           <Image source={LOGO} style={styles.logo} />
         </View>
         <Text style={styles.appName}>Jahapa</Text>
-        <Text style={styles.version} {...SINGLE_LINE}>{t('version', { v: '1.0.2' })}</Text>
+        <Text style={styles.version} {...SINGLE_LINE}>{t('version', { v: APP_VERSION })}</Text>
       </View>
 
       <View style={styles.listCard}>
@@ -104,7 +110,7 @@ return (
             <Ionicons
               name={item.icon}
               size={21}
-              color={item.danger ? '#E8344E' : '#E8611A'}
+              color={item.danger ? DANGER : PRIMARY}
               style={styles.itemIcon}
             />
             <Text style={[styles.itemText, item.danger && styles.itemDanger]} {...SINGLE_LINE}>{item.label}</Text>
@@ -116,134 +122,106 @@ return (
         ))}
       </View>
 
-      {/* ── Modal: Borrar datos ── */}
-      <Modal visible={clearModalVisible} transparent animationType="fade" onRequestClose={() => setClearModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setClearModalVisible(false)}>
-          <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('clear_data_title')}</Text>
-            <View style={styles.modalItem}>
-              <Text style={styles.clearMsg}>{t('clear_data_msg')}</Text>
-            </View>
-            <TouchableOpacity style={[styles.modalItem, { justifyContent: 'center' }]} onPress={handleClearConfirm} activeOpacity={0.7}>
-              <Text style={styles.clearConfirmText}>{t('clear_data_confirm')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setClearModalVisible(false)}>
-              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {/* ── Borrar datos ── */}
+      <Dialog
+        visible={clearModalVisible}
+        onClose={() => setClearModalVisible(false)}
+        title={t('clear_data_title')}
+        cancelLabel={t('cancel')}
+      >
+        <DialogItem><DialogMessage>{t('clear_data_msg')}</DialogMessage></DialogItem>
+        <DialogDestructive label={t('clear_data_confirm')} onPress={handleClearConfirm} />
+      </Dialog>
 
-      {/* ── Modal: Idioma ── */}
-      <Modal visible={langModalVisible} transparent animationType="fade" onRequestClose={() => setLangModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setLangModalVisible(false)}>
-          <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('select_language')}</Text>
-            {LANGUAGES.map((lang) => {
-              const selected = language === lang.code;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={styles.modalItem}
-                  onPress={() => { setLanguage(lang.code); setLangModalVisible(false); }}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.modalItemText, selected && styles.modalItemActive]}>{lang.nativeName}</Text>
-                  {selected && <Ionicons name="checkmark" size={18} color="#E8611A" />}
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setLangModalVisible(false)}>
-              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {/* ── Idioma ── */}
+      <Dialog
+        visible={langModalVisible}
+        onClose={() => setLangModalVisible(false)}
+        title={t('select_language')}
+        cancelLabel={t('cancel')}
+      >
+        {LANGUAGES.map((lang) => {
+          const selected = language === lang.code;
+          return (
+            <DialogItem
+              key={lang.code}
+              style={styles.between}
+              onPress={() => { setLanguage(lang.code); setLangModalVisible(false); }}
+            >
+              <Text style={[styles.modalItemText, selected && styles.modalItemActive]}>{lang.nativeName}</Text>
+              {selected && <Ionicons name="checkmark" size={18} color={PRIMARY} />}
+            </DialogItem>
+          );
+        })}
+      </Dialog>
 
-      {/* ── Modal: Tema ── */}
-      <Modal visible={themeModalVisible} transparent animationType="fade" onRequestClose={() => setThemeModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setThemeModalVisible(false)}>
-          <Pressable style={styles.modalBox} onPress={() => {}}>
-            <Text style={styles.modalTitle} {...SINGLE_LINE}>{t('select_theme')}</Text>
-            {THEMES.map((item) => {
-              const selected = themeMode === item.mode;
-              return (
-                <TouchableOpacity
-                  key={item.mode}
-                  style={styles.modalItem}
-                  onPress={() => { setThemeMode(item.mode); setThemeModalVisible(false); }}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.rowLeft}>
-                    <Ionicons name={item.icon} size={18} color={selected ? '#E8611A' : colors.textSub} style={{ marginRight: 10 }} />
-                    <Text style={[styles.modalItemText, selected && styles.modalItemActive]}>{item.label}</Text>
-                  </View>
-                  {selected && <Ionicons name="checkmark" size={18} color="#E8611A" />}
-                </TouchableOpacity>
-              );
-            })}
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setThemeModalVisible(false)}>
-              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* ── Modal: Acerca de ── */}
-      <Modal visible={aboutModalVisible} transparent animationType="fade" onRequestClose={() => setAboutModalVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setAboutModalVisible(false)}>
-          <Pressable style={styles.modalBox} onPress={() => {}}>
-
-            {/* Título: nombre del repo */}
-            <Text style={styles.modalTitle} {...SINGLE_LINE}>turismo-asu-frontend</Text>
-
-            {/* Descripción + badge */}
-            <View style={styles.modalItem}>
-              <View style={{ flex: 1, gap: 8 }}>
-                <Text style={styles.aboutDesc}>{t('about_description')}</Text>
-                <View style={styles.aboutBadge}>
-                  <FitText style={styles.aboutBadgeText} {...SINGLE_LINE}>{t('about_stack')}</FitText>
-                </View>
-              </View>
-            </View>
-
-            {/* Sección: Desarrolladores */}
-            <Text style={styles.sectionLabel}>{t('about_devs')}</Text>
-            {DEVS.map((dev) => (
-              <TouchableOpacity
-                key={dev.username}
-                style={styles.modalItem}
-                onPress={() => Linking.openURL(`https://github.com/${dev.username}`)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.rowLeft}>
-                  <Image source={{ uri: dev.avatar }} style={styles.devAvatar} />
-                  <Text style={styles.modalItemText}>{dev.username}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.chevron} />
-              </TouchableOpacity>
-            ))}
-
-            {/* Ver en GitHub */}
-            <TouchableOpacity
-              style={styles.modalItem}
-              onPress={() => Linking.openURL(REPO_URL)}
-              activeOpacity={0.7}
+      {/* ── Tema ── */}
+      <Dialog
+        visible={themeModalVisible}
+        onClose={() => setThemeModalVisible(false)}
+        title={t('select_theme')}
+        cancelLabel={t('cancel')}
+      >
+        {THEMES.map((item) => {
+          const selected = themeMode === item.mode;
+          return (
+            <DialogItem
+              key={item.mode}
+              style={styles.between}
+              onPress={() => { setThemeMode(item.mode); setThemeModalVisible(false); }}
             >
               <View style={styles.rowLeft}>
-                <Ionicons name="logo-github" size={18} color="#E8611A" style={{ marginRight: 10 }} />
-                <Text style={[styles.modalItemText, { color: '#E8611A' }]} {...SINGLE_LINE}>{t('about_view_github')}</Text>
+                <Ionicons name={item.icon} size={18} color={selected ? PRIMARY : colors.textSub} style={{ marginRight: 10 }} />
+                <Text style={[styles.modalItemText, selected && styles.modalItemActive]}>{item.label}</Text>
               </View>
-              <Ionicons name="open-outline" size={16} color="#E8611A" />
-            </TouchableOpacity>
+              {selected && <Ionicons name="checkmark" size={18} color={PRIMARY} />}
+            </DialogItem>
+          );
+        })}
+      </Dialog>
 
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setAboutModalVisible(false)}>
-              <Text style={styles.cancelText} {...SINGLE_LINE}>{t('cancel')}</Text>
-            </TouchableOpacity>
+      {/* ── Acerca de ── */}
+      <Dialog
+        visible={aboutModalVisible}
+        onClose={() => setAboutModalVisible(false)}
+        title="turismo-asu-frontend"
+        cancelLabel={t('cancel')}
+      >
+        {/* Descripción + badge */}
+        <DialogItem>
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text style={styles.aboutDesc}>{t('about_description')}</Text>
+            <View style={styles.aboutBadge}>
+              <FitText style={styles.aboutBadgeText} {...SINGLE_LINE}>{t('about_stack')}</FitText>
+            </View>
+          </View>
+        </DialogItem>
 
-          </Pressable>
-        </Pressable>
-      </Modal>
+        {/* Desarrolladores */}
+        <Text style={styles.sectionLabel}>{t('about_devs')}</Text>
+        {DEVS.map((dev) => (
+          <DialogItem
+            key={dev.username}
+            style={styles.between}
+            onPress={() => Linking.openURL(`https://github.com/${dev.username}`)}
+          >
+            <View style={styles.rowLeft}>
+              <Image source={{ uri: dev.avatar }} style={styles.devAvatar} />
+              <Text style={styles.modalItemText}>{dev.username}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.chevron} />
+          </DialogItem>
+        ))}
+
+        {/* Ver en GitHub */}
+        <DialogItem style={styles.between} onPress={() => Linking.openURL(REPO_URL)}>
+          <View style={styles.rowLeft}>
+            <Ionicons name="logo-github" size={18} color={PRIMARY} style={{ marginRight: 10 }} />
+            <Text style={[styles.modalItemText, { color: PRIMARY }]} {...SINGLE_LINE}>{t('about_view_github')}</Text>
+          </View>
+          <Ionicons name="open-outline" size={16} color={PRIMARY} />
+        </DialogItem>
+      </Dialog>
     </SafeAreaView>
   );
 }
@@ -314,7 +292,7 @@ function getStyles(colors) {
       color: colors.text,
     },
     itemDanger: {
-      color: '#E8344E',
+      color: DANGER,
     },
     // Valor actual a la derecha: puede achicarse, la etiqueta no
     itemValue: {
@@ -327,41 +305,8 @@ function getStyles(colors) {
       textAlign: 'right',
     },
 
-    // Modal base (compartido por los 3 modales)
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    modalBox: {
-      width: '82%',
-      maxWidth: MODAL_MAX_WIDTH,
-      backgroundColor: colors.modalBg,
-      borderRadius: 16,
-      paddingTop: 20,
-      paddingBottom: 8,
-      overflow: 'hidden',
-    },
-    modalTitle: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: colors.textSub,
-      textAlign: 'center',
-      paddingBottom: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.modalBorder,
-      marginHorizontal: 20,
-    },
-    modalItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: 14,
-      paddingHorizontal: 24,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-    },
+    // Filas de los diálogos: texto a la izquierda, marca o flecha a la derecha
+    between: { justifyContent: 'space-between' },
     rowLeft: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -374,33 +319,9 @@ function getStyles(colors) {
       color: colors.text,
     },
     modalItemActive: {
-      color: '#E8611A',
+      color: PRIMARY,
       fontWeight: '600',
     },
-    cancelBtn: {
-      paddingVertical: 14,
-    },
-    cancelText: {
-      fontSize: 15,
-      color: colors.textMuted,
-      textAlign: 'center',
-    },
-
-    // Borrar datos
-    clearMsg: {
-      fontSize: 13,
-      color: colors.textSub,
-      lineHeight: 18,
-      flex: 1,
-    },
-    clearConfirmText: {
-      flex: 1,
-      fontSize: 16,
-      color: '#E8344E',
-      fontWeight: '600',
-      textAlign: 'center',
-    },
-
     // About — elementos propios
     aboutDesc: {
       fontSize: 13,

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import {
-  View, FlatList, Modal, Pressable,
+  View, FlatList,
   TouchableOpacity, StyleSheet, ActivityIndicator,
   useWindowDimensions, RefreshControl,
 } from 'react-native';
@@ -13,6 +13,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import LeafletMap, { boundsRegion } from '../components/LeafletMap';
 import PlacePhoto from '../components/PlacePhoto';
 import LocationNotice from '../components/LocationNotice';
+import Dialog, { DialogItem, DialogMessage, DialogDestructive } from '../components/Dialog';
 import { BASE_URL, apiFetch } from '../config';
 import { formatKm } from '../format';
 import {
@@ -22,8 +23,8 @@ import {
   loadUserRoutes as readUserRoutes, deleteUserRoute as removeUserRoute, withGeometry, goToMap, goToRouteEditor,
 } from '../userRoutes';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
-import { MODAL_MAX_WIDTH, CONTENT_MAX_WIDTH, centeredContent } from '../layout';
+import { useTheme, PRIMARY, DANGER } from '../theme';
+import { CONTENT_MAX_WIDTH, centeredContent } from '../layout';
 
 // Las pestañas de lugares sólo muestran lo que está a esta distancia (en
 // metros) de la ubicación del usuario
@@ -122,7 +123,7 @@ function RouteCard({ item, navigation, t, language, onDelete }) {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel={t('delete')}
           >
-            <Ionicons name="trash-outline" size={19} color="#E8344E" />
+            <Ionicons name="trash-outline" size={19} color={DANGER} />
           </TouchableOpacity>
         )}
         <Ionicons name="chevron-forward" size={20} color={colors.chevron} />
@@ -139,8 +140,8 @@ function UserRoutesEmpty({ navigation, t }) {
   return (
     <View style={styles.emptyState}>
       <View style={[styles.emptyIconTile, { backgroundColor: colors.surface }]}>
-        <Ionicons name="map-outline" size={40} color="#E8611A" />
-        <Ionicons name="location" size={22} color="#E8611A" style={styles.emptyIconPin} />
+        <Ionicons name="map-outline" size={40} color={PRIMARY} />
+        <Ionicons name="location" size={22} color={PRIMARY} style={styles.emptyIconPin} />
       </View>
       <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('routes_mine')}</Text>
       <Text style={[styles.emptySubtitle, { color: colors.textSub }]}>{t('no_user_routes')}</Text>
@@ -205,7 +206,7 @@ function ErrorState({ onRetry, t }) {
   return (
     <View style={styles.emptyState}>
       <View style={[styles.emptyIconTile, { backgroundColor: colors.surface }]}>
-        <Ionicons name="cloud-offline-outline" size={38} color="#E8611A" />
+        <Ionicons name="cloud-offline-outline" size={38} color={PRIMARY} />
       </View>
       <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('error_title')}</Text>
       <Text style={[styles.emptySubtitle, { color: colors.textSub }]}>{t('error_subtitle')}</Text>
@@ -379,11 +380,11 @@ export default function HomeScreen({ navigation }) {
   if (isUserTab && userRoutes.length > 0) {
     listHeader = (
       <TouchableOpacity
-        style={[styles.newRouteBtn, { borderColor: '#E8611A' }]}
+        style={[styles.newRouteBtn, { borderColor: PRIMARY }]}
         onPress={() => goToRouteEditor(navigation, { editorKey: Date.now() })}
         activeOpacity={0.7}
       >
-        <Ionicons name="add-circle-outline" size={21} color="#E8611A" />
+        <Ionicons name="add-circle-outline" size={21} color={PRIMARY} />
         <FitText style={styles.newRouteText}>{t('new_route')}</FitText>
       </TouchableOpacity>
     );
@@ -425,8 +426,8 @@ export default function HomeScreen({ navigation }) {
               style={[styles.tab, { width: contentWidth / CATEGORIES.length }]}
               onPress={() => (active ? scrollToTop() : setActiveCategory(cat.key))}
             >
-              <Ionicons name={cat.icon} size={22} color={active ? '#E8611A' : colors.textSub} />
-              <Text style={[styles.tabLabel, { color: active ? '#E8611A' : colors.textSub, fontSize: tabFontSize }, active && styles.tabLabelActive]}>
+              <Ionicons name={cat.icon} size={22} color={active ? PRIMARY : colors.textSub} />
+              <Text style={[styles.tabLabel, { color: active ? PRIMARY : colors.textSub, fontSize: tabFontSize }, active && styles.tabLabelActive]}>
                 {t(cat.tKey)}
               </Text>
               {active && <View style={styles.tabUnderline} />}
@@ -450,7 +451,7 @@ export default function HomeScreen({ navigation }) {
                 style={styles.routeSubTab}
                 onPress={() => (active ? scrollToTop() : setRouteSubTab(tab.key))}
               >
-                <Text style={[styles.routeSubTabText, { color: active ? '#E8611A' : colors.textSub }, active && styles.routeSubTabTextActive]}>
+                <Text style={[styles.routeSubTabText, { color: active ? PRIMARY : colors.textSub }, active && styles.routeSubTabTextActive]}>
                   {tab.label}
                 </Text>
                 {active && <View style={styles.routeSubTabUnderline} />}
@@ -461,7 +462,7 @@ export default function HomeScreen({ navigation }) {
       )}
 
       {showLoading
-        ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#E8611A" />
+        ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color={PRIMARY} />
         : (
           <FlatList
             ref={listRef}
@@ -482,8 +483,8 @@ export default function HomeScreen({ navigation }) {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={onRefresh}
-                colors={['#E8611A']}
-                tintColor="#E8611A"
+                colors={[PRIMARY]}
+                tintColor={PRIMARY}
                 progressBackgroundColor={colors.card}
               />
             }
@@ -505,33 +506,15 @@ export default function HomeScreen({ navigation }) {
       </GestureDetector>
       </View>
 
-      <Modal
+      <Dialog
         visible={deleteModalId !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeleteModalId(null)}
+        onClose={() => setDeleteModalId(null)}
+        title={t('delete_route_title')}
+        cancelLabel={t('cancel')}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setDeleteModalId(null)}>
-          <Pressable style={[styles.modalBox, { backgroundColor: colors.modalBg }]} onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: colors.textSub, borderBottomColor: colors.modalBorder }]}>
-              {t('delete_route_title')}
-            </Text>
-            <View style={[styles.modalItem, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalMsg, { color: colors.textSub }]}>{t('delete_route_confirm')}</Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.modalItem, { borderBottomColor: colors.border }]}
-              onPress={confirmDeleteUserRoute}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.modalDestructiveText}>{t('delete')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setDeleteModalId(null)}>
-              <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <DialogItem><DialogMessage>{t('delete_route_confirm')}</DialogMessage></DialogItem>
+        <DialogDestructive label={t('delete')} onPress={confirmDeleteUserRoute} />
+      </Dialog>
 
     </SafeAreaView>
   );
@@ -571,7 +554,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0, left: 6, right: 6,
     height: 2,
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 1,
   },
   routeSubTabs: {
@@ -594,7 +577,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0, left: 20, right: 20,
     height: 2,
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 1,
   },
   list: {
@@ -648,7 +631,7 @@ const styles = StyleSheet.create({
   dirBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 20,
     paddingVertical: 9,
     paddingHorizontal: 14,
@@ -663,7 +646,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 14,
     paddingVertical: 13, gap: 7,
   },
-  newRouteText: { color: '#E8611A', fontSize: 16, fontWeight: '600' },
+  newRouteText: { color: PRIMARY, fontSize: 16, fontWeight: '600' },
 
   // Estado vacío de "Mis rutas"
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
@@ -678,53 +661,8 @@ const styles = StyleSheet.create({
   emptySubtitle: { alignSelf: 'stretch', textAlign: 'center', fontSize: 13.5, lineHeight: 19, marginBottom: 20 },
   emptyBtn: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#E8611A', borderRadius: 24,
+    backgroundColor: PRIMARY, borderRadius: 24,
     paddingVertical: 12, paddingHorizontal: 22, gap: 6,
   },
   emptyBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalBox: {
-    width: '82%',
-    maxWidth: MODAL_MAX_WIDTH,
-    borderRadius: 16,
-    paddingTop: 20,
-    paddingBottom: 8,
-    overflow: 'hidden',
-  },
-  modalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 20,
-  },
-  modalItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalMsg: {
-    fontSize: 13,
-    lineHeight: 18,
-    flex: 1,
-  },
-  modalDestructiveText: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 16,
-    color: '#E8344E',
-    fontWeight: '600',
-  },
-  modalCancelBtn: {
-    paddingVertical: 14,
-  },
-  modalCancelText: { textAlign: 'center', fontSize: 15 },
 });

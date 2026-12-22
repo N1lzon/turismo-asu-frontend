@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useLocation, LOCATION_STATUS } from '../location';
 import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { useTheme, PRIMARY } from '../theme';
 
 // Aviso de que no hay ubicación real: las distancias y "Cómo llegar" se
 // calculan desde el centro de Asunción. Ofrece activarla según el motivo.
@@ -37,7 +37,7 @@ export default function LocationNotice({ style }) {
 
   return (
     <View style={[styles.box, { backgroundColor: colors.card, borderColor: colors.border }, style]}>
-      <Ionicons name="navigate-circle-outline" size={24} color="#E8611A" />
+      <Ionicons name="navigate-circle-outline" size={24} color={PRIMARY} />
       <View style={styles.texts}>
         <Text style={[styles.title, { color: colors.text }]}>{t('location_off_title')}</Text>
         <Text style={[styles.msg, { color: colors.textSub }]}>{t('location_off_msg')}</Text>
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 14, fontWeight: '600' },
   msg: { fontSize: 12.5, marginTop: 1 },
   btn: {
-    backgroundColor: '#E8611A',
+    backgroundColor: PRIMARY,
     borderRadius: 18,
     paddingVertical: 8,
     paddingHorizontal: 14,
