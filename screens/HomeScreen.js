@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import Text, { FitText } from '../components/AppText';
 import { useLocation } from '../location';
+import { useRouteDistances } from '../routeDistances';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -16,6 +17,7 @@ import LocationNotice from '../components/LocationNotice';
 import Dialog, { DialogItem, DialogMessage, DialogDestructive } from '../components/Dialog';
 import { BASE_URL, apiFetch } from '../config';
 import { formatKm } from '../format';
+import { getCategory } from '../category';
 import {
   isOpen, formatCardHours, formatDistance,
 } from '../place';
@@ -159,10 +161,11 @@ function UserRoutesEmpty({ navigation, t }) {
 
 // Memoizada: la lista puede tener cientos de tarjetas y no deben re-renderizarse
 // todas por cambios que no las afectan
-const PlaceCard = memo(function PlaceCard({ item, navigation, t, language }) {
+const PlaceCard = memo(function PlaceCard({ item, distanceMeters, navigation, t, language }) {
   const { colors } = useTheme();
   const open = isOpen(item);
   const todayHours = formatCardHours(item, t);
+  const category = getCategory(item.category);
 
   return (
     <TouchableOpacity
@@ -172,7 +175,12 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t, language }) {
     >
       {/* Todas las tarjetas miden CARD_HEIGHT: la foto (o su placeholder)
           ocupa lo que deja el cuerpo, como el mapa en las de rutas */}
-      <PlacePhoto item={item} style={styles.cardImg} iconSize={40} />
+      <PlacePhoto
+        item={item}
+        style={styles.cardImg}
+        iconSize={28}
+        label={category.tKey ? `${t(category.tKey)} · ${t('no_photo')}` : t('no_photo')}
+      />
       <View style={styles.cardBody}>
         <View style={styles.cardInfo}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>{item.name}</Text>
@@ -184,8 +192,8 @@ const PlaceCard = memo(function PlaceCard({ item, navigation, t, language }) {
           {todayHours && (
             <Text style={[styles.cardMeta, { color: colors.textSub }]}>{todayHours}</Text>
           )}
-          {item.distance_meters != null && (
-            <Text style={[styles.cardMeta, { color: colors.textSub }]}>{formatDistance(item.distance_meters, t, language)}</Text>
+          {distanceMeters != null && (
+            <Text style={[styles.cardMeta, { color: colors.textSub }]}>{formatDistance(distanceMeters, t, language)}</Text>
           )}
         </View>
         <TouchableOpacity
@@ -232,7 +240,7 @@ export default function HomeScreen({ navigation }) {
   const contentWidth = Math.min(screenWidth, CONTENT_MAX_WIDTH);
   const tabFontSize = Math.min(12, contentWidth / 30);
 
-  const { location: rawLocation, ready: locationReady } = useLocation();
+  const { location: rawLocation, ready: locationReady, hasFix } = useLocation();
   const location = useMemo(
     () => ({ lat: rawLocation.latitude, lng: rawLocation.longitude }),
     [rawLocation.latitude, rawLocation.longitude],
@@ -366,7 +374,17 @@ export default function HomeScreen({ navigation }) {
 
   const isUserTab = activeCategory === 'routes' && routeSubTab === 'user';
   const isPlacesTab = activeCategory !== 'routes';
-  const listData = isUserTab ? userRoutes : items;
+  // Distancia por la calle a cada lugar (la misma de "Cómo llegar"); la lista
+  // se ordena con ella a medida que llega
+  const placeItems = activeCategory === 'routes' ? null : items;
+  const distanceOf = useRouteDistances(placeItems, rawLocation, hasFix);
+  const sortedPlaces = useMemo(() => {
+    if (!placeItems) return null;
+    const meters = (p) => distanceOf(p) ?? p.distance_meters ?? Infinity;
+    return [...placeItems].sort((a, b) => meters(a) - meters(b));
+  }, [placeItems, distanceOf]);
+
+  const listData = isUserTab ? userRoutes : (sortedPlaces ?? items);
   const showLoading = (loading || !locationReady) && !isUserTab;
 
   // Las sub-pestañas de rutas cuentan como dos páginas más: deslizando se pasa
@@ -421,8 +439,10 @@ export default function HomeScreen({ navigation }) {
         />
       );
     }
-    return <PlaceCard item={item} navigation={navigation} t={t} language={language} />;
-  }, [activeCategory, isUserTab, navigation, t, language]);
+    return (
+      <PlaceCard item={item} distanceMeters={distanceOf(item)} navigation={navigation} t={t} language={language} />
+    );
+  }, [activeCategory, isUserTab, navigation, t, language, distanceOf]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]} edges={['top']}>
@@ -609,11 +629,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
-  placeCard: { height: CARD_HEIGHT },
   cardImg: {
     width: '100%',
     flex: 1,
   },
+  placeCard: { height: CARD_HEIGHT },
   routeCard: {
     height: CARD_HEIGHT,
     borderWidth: StyleSheet.hairlineWidth,

@@ -147,9 +147,9 @@ export default {
   day_6: 'Sábado',
 
   // Detalhe da rota
-  copy_to_my_routes: 'Copiar para minhas rotas',
-  route_copied: 'Rota copiada para «Minhas rotas»',
-  route_copied_short: 'Copiada',
+  copy_to_my_routes: 'Salvar em minhas rotas',
+  route_copied: 'Rota salva em «Minhas rotas»',
+  route_copied_short: 'Salva',
   route_deleted: 'Rota excluída',
 
   // Editor de rota
@@ -178,6 +178,8 @@ export default {
   no_results_for: 'Não encontramos “{{q}}”',
   no_results_hint: 'Confira como está escrito ou veja uma categoria:',
   press_back_to_exit: 'Pressione voltar de novo para sair',
+  you: 'Você',
+  no_photo: 'Sem foto',
 
   // Botões só com ícone (leitores de tela) e voltar
   back: 'Voltar',

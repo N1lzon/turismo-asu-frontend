@@ -11,6 +11,7 @@ import LeafletMap, { boundsRegion } from '../components/LeafletMap';
 import Dialog, { DialogItem, DialogMessage, DialogDestructive } from '../components/Dialog';
 import { fetchRouteOrStraight } from '../osrm';
 import { formatKm, formatShortDistance } from '../format';
+import { rememberRouteDistance } from '../routeDistances';
 import { useLocation } from '../location';
 import {
   loadUserRoutes, upsertUserRoute, deleteUserRoute, withGeometry, goToMap, goToRouteEditor,
@@ -77,14 +78,19 @@ export default function RouteDetailScreen({ route, navigation }) {
     fetchRouteOrStraight(points).then((resolved) => {
       if (cancelled) return;
       const legs = (resolved?.legs ?? []).map((leg) => leg.distanceMeters);
+      // La distancia hasta la primera parada es la misma que en las listas
+      if (hasFix && resolved?.durationSeconds != null && legs.length > 0) {
+        rememberRouteDistance(location, places[0], legs[0]);
+      }
       setStopDistances(hasFix ? legs : [null, ...legs]);
     });
     return () => { cancelled = true; };
   }, [places, hasFix, location.latitude, location.longitude]);
 
-  const totalMeters = stopDistances?.some((d) => d != null)
-    ? stopDistances.reduce((acc, d) => acc + (d ?? 0), 0)
-    : null;
+  // El total es el del recorrido entre paradas (sin el tramo desde el
+  // usuario), el mismo que muestra la tarjeta de la ruta en Inicio
+  const totalMeters = routeData.distanceMeters
+    ?? (stopDistances?.length > 1 ? stopDistances.slice(1).reduce((acc, d) => acc + (d ?? 0), 0) : null);
 
   const geometry = routeData.geometry;
   const hasMap = geometry?.length > 1;
@@ -239,7 +245,7 @@ export default function RouteDetailScreen({ route, navigation }) {
               disabled={copied}
               activeOpacity={0.85}
             >
-              <IconLabel icon={copied ? 'checkmark' : 'copy-outline'} style={[styles.secondaryBtnText, { color: colors.text }]}>
+              <IconLabel icon={copied ? 'checkmark' : 'bookmark-outline'} style={[styles.secondaryBtnText, { color: colors.text }]}>
                 {copied ? t('route_copied_short') : t('copy_to_my_routes')}
               </IconLabel>
             </TouchableOpacity>

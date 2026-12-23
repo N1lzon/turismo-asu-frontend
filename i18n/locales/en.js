@@ -147,9 +147,9 @@ export default {
   day_6: 'Saturday',
 
   // Route detail
-  copy_to_my_routes: 'Copy to my routes',
-  route_copied: 'Route copied to “My routes”',
-  route_copied_short: 'Copied',
+  copy_to_my_routes: 'Save to my routes',
+  route_copied: 'Route saved to “My routes”',
+  route_copied_short: 'Saved',
   route_deleted: 'Route deleted',
 
   // Route editor
@@ -178,6 +178,8 @@ export default {
   no_results_for: 'No results for “{{q}}”',
   no_results_hint: 'Check the spelling or browse a category:',
   press_back_to_exit: 'Press back again to exit',
+  you: 'You',
+  no_photo: 'No photo',
 
   // Icon-only buttons (screen readers) and back
   back: 'Back',

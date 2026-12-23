@@ -9,11 +9,12 @@ import RouteSheet, { SHEET_COLLAPSED_HEIGHT } from '../components/RouteSheet';
 import PlacePhoto from '../components/PlacePhoto';
 import CategoryChips from '../components/CategoryChips';
 import { useLocation } from '../location';
+import { useRouteDistance, rememberRouteDistance } from '../routeDistances';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { BASE_URL, apiFetch } from '../config';
-import { fetchRouteOrStraight, haversineMeters, walkingSeconds } from '../osrm';
+import { fetchRouteOrStraight, walkingSeconds } from '../osrm';
 import { formatShortDistance, formatDuration } from '../format';
 import { isOpen, formatTodayHours, formatDistance } from '../place';
 import { getCategory } from '../category';
@@ -36,18 +37,15 @@ const NEARBY_RADIUS = 2000;
 const AREA_MIN_RADIUS = 500;
 const AREA_MAX_RADIUS = 3000;
 
-const FIT_PADDING = { edgePadding: { top: 80, right: 50, bottom: 120, left: 50 }, animated: true };
+// Márgenes al encuadrar: arriba el buscador; abajo lo que tape cada modo (la
+// tarjeta de "Cómo llegar" es más alta)
+const FIT_PADDING = { top: 90, right: 50, bottom: 120, left: 50 };
+const DESTINATION_FIT_BOTTOM = 230;
 
 // Nombre visible de cada pestaña, para el botón que vuelve a la de origen
 const TAB_LABEL_KEYS = { Inicio: 'tab_home', Opciones: 'tab_options' };
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-
-// Distancia desde el usuario, sólo si hay una ubicación real
-function distanceFromUser(place, userLoc) {
-  if (!userLoc || place.lat == null || place.lng == null) return null;
-  return haversineMeters(userLoc.latitude, userLoc.longitude, place.lat, place.lng);
-}
 
 // Tarjeta inferior con el lugar tocado en el mapa
 function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) {
@@ -55,7 +53,8 @@ function PlacePreviewCard({ place, userLoc, onClose, onDetails, onDirections }) 
   const { colors } = useTheme();
   const open = isOpen(place);
   const hours = formatTodayHours(place, t);
-  const distance = formatDistance(distanceFromUser(place, userLoc), t, language);
+  // Por la calle, como en las listas; sólo si hay una ubicación real
+  const distance = formatDistance(useRouteDistance(place, userLoc, userLoc != null), t, language);
   const meta = [hours, distance].filter(Boolean).join('  ·  ');
 
   return (
@@ -303,18 +302,19 @@ export default function MapScreen({ route, navigation }) {
   // Pestaña desde la que se llegó al mapa, si fue desde otra. Se olvida al
   // salir de la pestaña Mapa, para que el botón no quede colgado la próxima vez
   const returnTo = route?.params?.returnTo ?? null;
+  const returnLabel = t(route?.params?.returnBack ? 'back' : (TAB_LABEL_KEYS[returnTo] ?? 'back'));
   useEffect(() => {
     const tabNavigation = navigation.getParent();
     if (!tabNavigation) return undefined;
     return tabNavigation.addListener('blur', () => {
-      if (route?.params?.returnTo) navigation.setParams({ returnTo: null });
+      if (route?.params?.returnTo) navigation.setParams({ returnTo: null, returnBack: false });
     });
   }, [navigation, route?.params?.returnTo]);
 
   const goBackToOrigin = () => {
     // Igual que con el botón Atrás: la ruta o el destino no quedan en el mapa
     if (routePlacesRef.current.length > 0) clearRouteRef.current();
-    navigation.setParams({ returnTo: null });
+    navigation.setParams({ returnTo: null, returnBack: false });
     navigation.navigate(returnTo);
   };
 
@@ -340,12 +340,12 @@ export default function MapScreen({ route, navigation }) {
     }, [])
   );
 
-  const fitTo = (points) => {
+  const fitTo = (points, { bottom = FIT_PADDING.bottom } = {}) => {
     setTimeout(() => {
       mapRef.current?.invalidateSize();
       mapRef.current?.fitToCoordinates(
         points.map((p) => ({ latitude: p.lat, longitude: p.lng })),
-        FIT_PADDING,
+        { edgePadding: { ...FIT_PADDING, bottom }, animated: true },
       );
     }, 300);
   };
@@ -372,13 +372,17 @@ export default function MapScreen({ route, navigation }) {
     setLoading(false);
     if (resolved) {
       setRoutePolyline(resolved.geometry);
+      // Así la lista y el detalle muestran exactamente esta distancia
+      if (userLocationRef.current && resolved.durationSeconds != null) {
+        rememberRouteDistance(userLocationRef.current, dest, resolved.distanceMeters);
+      }
       setDestinationInfo({
         distanceMeters: resolved.distanceMeters,
         durationSeconds: resolved.durationSeconds,
         straight: resolved.durationSeconds == null,
       });
     }
-    fitTo(pts);
+    fitTo(pts, { bottom: DESTINATION_FIT_BOTTOM });
   };
 
   const loadRouteOnMap = async (pts) => {
@@ -611,6 +615,7 @@ export default function MapScreen({ route, navigation }) {
         initialRegion={region}
         markers={visiblePlaces}
         routeMarkers={routePlaces}
+        destinationMode={destination != null}
         polylineCoords={routePolyline}
         userLocation={userLoc}
         isDark={isDark}
@@ -629,12 +634,12 @@ export default function MapScreen({ route, navigation }) {
               onPress={goBackToOrigin}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={`${t('back')}: ${t(TAB_LABEL_KEYS[returnTo] ?? 'back')}`}
+              accessibilityLabel={returnLabel}
             >
               <Ionicons name="arrow-back" size={18} color={PRIMARY} />
               {/* Dice a dónde vuelve ("Inicio"): "Volver" solo no aclaraba que se
                   cambió de pestaña */}
-              <FitText style={[styles.backPillText, { color: colors.text }]}>{t(TAB_LABEL_KEYS[returnTo] ?? 'back')}</FitText>
+              <FitText style={[styles.backPillText, { color: colors.text }]}>{returnLabel}</FitText>
             </TouchableOpacity>
           )}
           <TouchableOpacity

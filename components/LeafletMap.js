@@ -4,6 +4,7 @@ import { WebView } from 'react-native-webview';
 import { LEAFLET_JS, LEAFLET_CSS } from '../assets/leafletBundle';
 import { getCategory } from '../category';
 import { PRIMARY } from '../theme';
+import { useTranslation } from '../i18n';
 
 function regionToZoom(region) {
   return Math.max(1, Math.min(18, Math.round(Math.log2(360 / region.latitudeDelta))));
@@ -26,7 +27,9 @@ export function boundsRegion(points) {
 
 // Marcadores tal como los espera el WebView. Los lugares sólo llevan popup si la
 // pantalla no gestiona el toque por su cuenta (p. ej. con una tarjeta propia).
-function buildMarkers(markers, routeMarkers, withPlacePopups) {
+// Con `destinationMode` la única marca de la ruta es el destino de "Cómo
+// llegar": va como un pin grande con el ícono del lugar en vez de un número.
+function buildMarkers(markers, routeMarkers, withPlacePopups, destinationMode) {
   return [
     ...markers
       .filter((m) => m.lat != null && m.lng != null)
@@ -38,7 +41,12 @@ function buildMarkers(markers, routeMarkers, withPlacePopups) {
       })),
     ...routeMarkers
       .filter((m) => m.lat != null && m.lng != null)
-      .map((m, i) => ({ id: `r${m.id ?? i}_${i}`, lat: m.lat, lng: m.lng, title: `${i + 1}. ${m.name}`, label: i + 1 })),
+      .map((m, i) => (destinationMode
+        ? {
+          id: `r${m.id ?? i}_${i}`, lat: m.lat, lng: m.lng, title: m.name, destination: true,
+          color: m.category ? getCategory(m.category).color : PRIMARY, icon: m.category ?? null,
+        }
+        : { id: `r${m.id ?? i}_${i}`, lat: m.lat, lng: m.lng, title: `${i + 1}. ${m.name}`, label: i + 1 })),
   ];
 }
 
@@ -82,6 +90,10 @@ body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) 
 .me{position:relative;width:44px;height:44px}
 .me-halo{position:absolute;inset:0;border-radius:50%;background:rgba(66,133,244,.35);animation:mePulse 2s ease-out infinite}
 .me-dot{position:absolute;left:13px;top:13px;width:18px;height:18px;border-radius:50%;background:#4285F4;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.me-label{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);white-space:nowrap;background:#4285F4;color:#fff;font:700 12px/1 sans-serif;padding:4px 8px;border-radius:10px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+/* Destino de "Cómo llegar": pin en forma de gota con el ícono del lugar */
+.dest{width:38px;height:38px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:-2px 2px 6px rgba(0,0,0,.4)}
+.dest svg{transform:rotate(45deg);width:20px;height:20px;fill:#fff}
 @keyframes mePulse{0%{transform:scale(.4);opacity:1}100%{transform:scale(1);opacity:0}}
 </style>
 </head>
@@ -122,10 +134,23 @@ function pinIcon(color,icon){
   });
 }
 
-var meIcon=L.divIcon({
-  html:'<div class="me"><div class="me-halo"></div><div class="me-dot"></div></div>',
-  className:'',iconSize:[44,44],iconAnchor:[22,22]
-});
+// Con una etiqueta ("Tú") para que nadie lo confunda con un lugar
+function meIcon(label){
+  var tag=label?'<div class="me-label">'+label+'</div>':'';
+  return L.divIcon({
+    html:'<div class="me"><div class="me-halo"></div><div class="me-dot"></div>'+tag+'</div>',
+    className:'',iconSize:[44,44],iconAnchor:[22,22]
+  });
+}
+
+// La punta de la gota (girada 45°) queda a ~46 px del borde superior
+function destinationIcon(color,icon){
+  var path=ICONS[icon]||ICONS._;
+  return L.divIcon({
+    html:'<div class="dest" style="background:'+(color||'${PRIMARY}')+'"><svg viewBox="0 0 24 24"><path d="'+path+'"/></svg></div>',
+    className:'',iconSize:[38,38],iconAnchor:[19,46],popupAnchor:[0,-44]
+  });
+}
 
 function numberedIcon(n){
   return L.divIcon({
@@ -143,15 +168,19 @@ function handleMessage(e){
   } else if(d.type==='fitToCoordinates'){
     if(d.coords&&d.coords.length>0){
       var bounds=d.coords.map(function(c){return[c.latitude,c.longitude];});
-      map.fitBounds(bounds,{padding:d.padding||[80,50],animate:d.animate!==false});
+      var e=d.edgePadding;
+      // Márgenes por lado: así lo que tapa el mapa (buscador, tarjetas) no cubre puntos
+      var opts=e?{paddingTopLeft:[e.left||0,e.top||0],paddingBottomRight:[e.right||0,e.bottom||0]}:{padding:d.padding||[80,50]};
+      opts.animate=d.animate!==false;
+      map.fitBounds(bounds,opts);
     }
   } else if(d.type==='setMarkers'){
     Object.values(markersMap).forEach(function(m){m.remove();});
     markersMap={};
     (d.markers||[]).forEach(function(m){
       if(m.lat==null||m.lng==null)return;
-      var icon=m.label!=null?numberedIcon(m.label):pinIcon(m.color,m.icon);
-      var mk=L.marker([m.lat,m.lng],{icon:icon}).addTo(map);
+      var icon=m.destination?destinationIcon(m.color,m.icon):m.label!=null?numberedIcon(m.label):pinIcon(m.color,m.icon);
+      var mk=L.marker([m.lat,m.lng],{icon:icon,zIndexOffset:m.destination?500:0}).addTo(map);
       if(m.title)mk.bindPopup('<b>'+m.title+'</b>'+(m.description?'<br/>'+m.description:''));
       mk.on('click',function(){postRN({type:'markerPress',id:m.id});});
       markersMap[m.id]=mk;
@@ -164,7 +193,7 @@ function handleMessage(e){
   } else if(d.type==='setUserLocation'){
     if(userLayer){userLayer.remove();}
     // Por encima de los lugares y sin capturar toques (no tapa un lugar cercano)
-    userLayer=L.marker([d.lat,d.lng],{icon:meIcon,zIndexOffset:1000,interactive:false,keyboard:false}).addTo(map);
+    userLayer=L.marker([d.lat,d.lng],{icon:meIcon(d.label),zIndexOffset:1000,interactive:false,keyboard:false}).addTo(map);
   } else if(d.type==='setDark'){
     document.body.classList.toggle('dark',!!d.dark);
   } else if(d.type==='clearUserLocation'){
@@ -207,9 +236,16 @@ const LeafletMap = forwardRef(function LeafletMap(
   {
     style, initialRegion, markers = [], routeMarkers = [], polylineCoords = [],
     userLocation, isDark, onMarkerPress, onMapPress, onUserMove, interactive = true,
+    destinationMode = false,
   },
   ref,
 ) {
+  const { t } = useTranslation();
+  const userLabel = t('you');
+  const userLabelRef = useRef(userLabel);
+  userLabelRef.current = userLabel;
+  const destinationModeRef = useRef(destinationMode);
+  destinationModeRef.current = destinationMode;
   const webRef = useRef(null);
   const isReady = useRef(false);
   const queue = useRef([]);
@@ -248,18 +284,27 @@ const LeafletMap = forwardRef(function LeafletMap(
     send({ type: 'setDark', dark: !!isDarkRef.current });
     send({
       type: 'setMarkers',
-      markers: buildMarkers(markersRef.current, routeMarkersRef.current, !onMarkerPressRef.current),
+      markers: buildMarkers(markersRef.current, routeMarkersRef.current, !onMarkerPressRef.current, destinationModeRef.current),
     });
     send({ type: 'setPolyline', coords: polylineCoordsRef.current });
     if (userLocationPropRef.current) {
-      send({ type: 'setUserLocation', lat: userLocationPropRef.current.latitude, lng: userLocationPropRef.current.longitude });
+      send({
+        type: 'setUserLocation',
+        lat: userLocationPropRef.current.latitude,
+        lng: userLocationPropRef.current.longitude,
+        label: userLabelRef.current,
+      });
     }
   }, [send]);
 
   useImperativeHandle(ref, () => ({
     animateToRegion: (region) => send({ type: 'animateToRegion', region }),
     fitToCoordinates: (coords, options) =>
-      send({ type: 'fitToCoordinates', coords, padding: options?.padding, animate: options?.animate }),
+      send({
+        type: 'fitToCoordinates', coords,
+        padding: options?.padding, edgePadding: options?.edgePadding,
+        animate: options?.animate ?? options?.animated,
+      }),
     invalidateSize: () => {
       send({ type: 'invalidateSize' });
       // After focus, re-sync all state with a short delay so that any
@@ -277,8 +322,8 @@ const LeafletMap = forwardRef(function LeafletMap(
 
   const hasMarkerHandler = !!onMarkerPress;
   useEffect(() => {
-    send({ type: 'setMarkers', markers: buildMarkers(markers, routeMarkers, !hasMarkerHandler) });
-  }, [markers, routeMarkers, hasMarkerHandler, send]);
+    send({ type: 'setMarkers', markers: buildMarkers(markers, routeMarkers, !hasMarkerHandler, destinationMode) });
+  }, [markers, routeMarkers, hasMarkerHandler, destinationMode, send]);
 
   useEffect(() => {
     send({ type: 'setPolyline', coords: polylineCoords });
@@ -286,11 +331,11 @@ const LeafletMap = forwardRef(function LeafletMap(
 
   useEffect(() => {
     if (userLocation) {
-      send({ type: 'setUserLocation', lat: userLocation.latitude, lng: userLocation.longitude });
+      send({ type: 'setUserLocation', lat: userLocation.latitude, lng: userLocation.longitude, label: userLabel });
     } else {
       send({ type: 'clearUserLocation' });
     }
-  }, [userLocation, send]);
+  }, [userLocation, userLabel, send]);
 
   // El tema puede cambiar con la app abierta (ajuste del sistema o de Opciones)
   useEffect(() => {

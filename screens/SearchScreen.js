@@ -14,6 +14,7 @@ import { parseQuery, searchPlaces } from '../placeSearch';
 import { formatShortDistance } from '../format';
 import { getCategory, PLACE_CATEGORIES } from '../category';
 import { useLocation } from '../location';
+import { useRouteDistances } from '../routeDistances';
 import { goToMap } from '../userRoutes';
 import { toggleRoutePlace, isInRoute, routePlaceCount } from '../routePicker';
 import { useTranslation } from '../i18n';
@@ -192,17 +193,30 @@ export default function SearchScreen({ navigation, route }) {
     return category === 'all' ? list : list.filter((p) => p.category === category);
   }, [places, scope, category]);
 
+  // Lo que se va a listar, antes de ordenarlo
+  const ranked = useMemo(
+    () => (isSearching ? searchFiltered : browseFiltered.map((place) => ({ place, score: 0 }))),
+    [isSearching, searchFiltered, browseFiltered],
+  );
+  // Distancia por la calle (la misma de "Cómo llegar" y del detalle). Mientras
+  // llega se ordena con la línea recta
+  const rankedPlaces = useMemo(() => ranked.map((r) => r.place), [ranked]);
+  const distanceOf = useRouteDistances(rankedPlaces, location, hasFix);
+  const metersOf = useCallback(
+    (p) => distanceOf(p) ?? p.distance_meters ?? Infinity,
+    [distanceOf],
+  );
+
   // Al buscar van primero las mejores coincidencias; dentro de cada grupo, el
   // orden elegido (más cerca o por nombre)
   const items = useMemo(() => {
-    const ranked = isSearching ? searchFiltered : browseFiltered.map((place) => ({ place, score: 0 }));
     const byOrder = sort === 'name'
       ? (a, b) => (a.name ?? '').localeCompare(b.name ?? '', language)
-      : (a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity);
+      : (a, b) => metersOf(a) - metersOf(b);
     return [...ranked]
       .sort((a, b) => matchTier(a.score) - matchTier(b.score) || byOrder(a.place, b.place))
       .map((r) => r.place);
-  }, [isSearching, searchFiltered, browseFiltered, sort, language]);
+  }, [ranked, sort, language, metersOf]);
 
   const loading = placesLoading || !locationReady || places[activeScope] == null;
   const showSpinner = loading && items.length === 0 && !placesError;
@@ -210,7 +224,7 @@ export default function SearchScreen({ navigation, route }) {
   const openOnMap = () => {
     const nearest = [...items]
       .filter((p) => p.lat != null && p.lng != null)
-      .sort((a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity))
+      .sort((a, b) => metersOf(a) - metersOf(b))
       .slice(0, MAP_MAX_PLACES);
     if (nearest.length === 0) return;
     goToMap(navigation, { showPlaces: nearest, showCategory: category });
@@ -219,7 +233,7 @@ export default function SearchScreen({ navigation, route }) {
   const renderItem = ({ item }) => {
     const itemCategory = getCategory(item.category);
     // Sin ubicación real la distancia sería desde el centro: no se muestra
-    const distance = hasFix ? formatShortDistance(item.distance_meters, language) : null;
+    const distance = formatShortDistance(distanceOf(item), language);
     const picked = pickForRoute && isInRoute(item.id);
 
     return (

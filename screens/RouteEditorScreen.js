@@ -109,6 +109,7 @@ export default function RouteEditorScreen({ route, navigation }) {
   const existingRouteName = route?.params?.existingRouteName ?? '';
   // Pestaña desde la que se abrió el editor, para que el mapa ofrezca volver
   const returnTo          = route?.params?.returnTo          ?? null;
+  const returnBack        = route?.params?.returnBack        ?? false;
 
   const [routePlaces, setRoutePlaces] = useState(route?.params?.initialPlaces ?? []);
   const [draggingId, setDraggingId] = useState(null);
@@ -255,7 +256,7 @@ export default function RouteEditorScreen({ route, navigation }) {
     ToastAndroid.show(t('route_saved'), ToastAndroid.SHORT);
     leavingRef.current = true;
     // El mapa (debajo en el stack) pasa a mostrar la versión recién guardada
-    navigation.popTo('Map', { routeData: saved, returnTo });
+    navigation.popTo('Map', { routeData: saved, returnTo, returnBack });
   };
 
   // Muestra la ruta en el mapa sin guardarla
@@ -267,7 +268,7 @@ export default function RouteEditorScreen({ route, navigation }) {
       ? { id: existingRouteId, name: existingRouteName, places: routePlaces, is_preset: false }
       : { id: Date.now(), name: t('new_route'), places: routePlaces, is_preset: false, is_draft: true };
     leavingRef.current = true;
-    navigation.popTo('Map', { routeData, returnTo });
+    navigation.popTo('Map', { routeData, returnTo, returnBack });
   };
 
   return (
@@ -276,7 +277,7 @@ export default function RouteEditorScreen({ route, navigation }) {
       {/* Cabecera */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <TouchableOpacity
-          onPress={() => (returnTo ? navigation.popTo('Map', { returnTo }) : navigation.goBack())}
+          onPress={() => (returnTo ? navigation.popTo('Map', { returnTo, returnBack }) : navigation.goBack())}
           style={styles.headerBtn}
           accessibilityLabel={t('back')}
         >

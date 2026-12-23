@@ -10,7 +10,7 @@ import Dialog, { DialogItem } from '../components/Dialog';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BASE_URL, apiFetch } from '../config';
-import { haversineMeters } from '../osrm';
+import { useRouteDistance } from '../routeDistances';
 import { toAbsoluteUrl } from '../format';
 import { getCategory } from '../category';
 import { useLocation } from '../location';
@@ -105,10 +105,9 @@ export default function PlaceDetailScreen({ route, navigation }) {
   const todayHours = formatTodayHours(place, t);
   const hasMap = place.lat != null && place.lng != null;
 
-  // Sin ubicación real la distancia sería desde el centro: mejor no mostrarla
-  const distanceMeters = !hasFix || !hasMap
-    ? null
-    : place.distance_meters ?? haversineMeters(location.latitude, location.longitude, place.lat, place.lng);
+  // Por la calle, la misma que en las listas y en "Cómo llegar". Sin ubicación
+  // real sería desde el centro: mejor no mostrarla
+  const distanceMeters = useRouteDistance(hasMap ? place : null, location, hasFix);
   const distance = formatDistance(distanceMeters, t, language);
 
   const weekly = place.opening_hours ? getWeeklyHours(place, t) : null;

@@ -85,10 +85,15 @@ function currentTab(navigation) {
   return state?.routes?.[state.index]?.name ?? null;
 }
 
-// Si se sale de otra pestaña, el mapa lo recuerda para ofrecer "Volver"
-function withReturnTo(navigation, params) {
+// Si se sale de otra pestaña, el mapa lo recuerda para ofrecer volver. El botón
+// dice el nombre de la pestaña ("← Inicio") sólo si se vuelve a su pantalla
+// principal; si se vuelve a un detalle, o se pasó por el editor de rutas, dice
+// "← Volver" (`returnBack`)
+function withReturnTo(navigation, params, { back = false } = {}) {
   const tab = currentTab(navigation);
-  return tab && tab !== 'Mapa' ? { ...params, returnTo: tab } : params;
+  if (!tab || tab === 'Mapa') return params;
+  const atTabRoot = (navigation.getState()?.index ?? 0) === 0;
+  return { ...params, returnTo: tab, returnBack: back || !atTabRoot };
 }
 
 // Lleva al mapa (tab "Mapa") con los params dados. `pop` hace que vuelva a la
@@ -101,5 +106,5 @@ export function goToMap(navigation, params) {
 // stack; si no, RouteEditor queda como única ruta y al volver atrás el tab
 // Mapa sigue mostrando el editor.
 export function goToRouteEditor(navigation, params) {
-  navigation.navigate('Mapa', { screen: 'RouteEditor', params: withReturnTo(navigation, params), initial: false });
+  navigation.navigate('Mapa', { screen: 'RouteEditor', params: withReturnTo(navigation, params, { back: true }), initial: false });
 }
