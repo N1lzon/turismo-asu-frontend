@@ -1,6 +1,6 @@
 # Jahapa — Frontend
 
-App móvil de turismo para Asunción, Paraguay. Permite explorar lugares turísticos, ver eventos, seguir rutas predeterminadas y crear rutas personalizadas.
+App móvil de turismo para Asunción, Paraguay. Permite explorar lugares turísticos cercanos, buscarlos, ver cómo llegar, seguir rutas sugeridas y crear rutas propias.
 
 **Versión actual:** 1.0.2 · Solo Android (teléfonos y tablets).
 
@@ -14,7 +14,7 @@ El APK de cada versión está en la sección [Releases](https://github.com/N1lzo
 - React Navigation — bottom tabs + native stack
 - `expo-location` — ubicación del usuario
 - `react-native-webview` + Leaflet (bundle local) — mapa interactivo con marcadores, ruta y ubicación del usuario
-- [OSRM](https://router.project-osrm.org) — cálculo de rutas reales (driving) entre puntos en el mapa
+- [OSRM](https://router.project-osrm.org) — recorridos y distancias por calle (perfil `driving`) en el mapa y en las listas
 - `@react-native-async-storage/async-storage` — rutas del usuario y preferencias guardadas localmente
 - `expo-localization` — detección del idioma del dispositivo
 - `expo-system-ui` — tema claro/oscuro según el sistema en Android
@@ -29,11 +29,21 @@ turismo-asu-frontend/
 ├── config.js                 # BASE_URL del backend
 ├── location.js               # LocationProvider + hook useLocation (ubicación del usuario)
 ├── layout.js                 # Anchos máximos para que la app se vea bien en tablets
+├── category.js               # Categorías de lugares con su ícono y color
+├── place.js                  # Utilidades de lugares: horarios (abierto/cerrado), fotos, distancias
+├── placeSearch.js            # Búsqueda local tolerante a tildes, plurales y errores de tipeo
+├── osrm.js                   # Recorrido por calle con OSRM (con tope de espera y respaldo en línea recta)
+├── routeDistances.js         # Distancia por calle del usuario a cada lugar, la misma en toda la app
+├── routePicker.js            # Enlace entre el editor de rutas y Explorar para agregar paradas
+├── userRoutes.js             # Rutas del usuario (AsyncStorage) y trazado de rutas en el mapa
+├── format.js                 # Formato de distancias y duraciones según el idioma
 ├── app.json                  # Configuración de Expo
 ├── eas.json                  # Configuración de EAS Build (development/preview/production)
 ├── assets/                   # Íconos, logo, splash screen y bundle de Leaflet (JS/CSS embebidos)
 ├── components/
 │   ├── AppText.js            # Text de la app (FitText, IconLabel) que no se corta con fuentes grandes
+│   ├── CategoryChips.js      # Chips para filtrar por categoría
+│   ├── Dialog.js             # Diálogo compartido por toda la app
 │   ├── LeafletMap.js         # Mapa Leaflet embebido en WebView (markers, ruta, ubicación)
 │   ├── LocationNotice.js     # Aviso cuando la ubicación está desactivada
 │   ├── PlacePhoto.js         # Foto del lugar o placeholder con el ícono de su categoría
@@ -45,30 +55,38 @@ turismo-asu-frontend/
 │       ├── en.js             # Inglés
 │       └── pt.js             # Portugués
 ├── theme/
-│   └── index.js              # ThemeProvider + hook useTheme (claro/oscuro)
+│   └── index.js              # ThemeProvider + hook useTheme (claro/oscuro y color principal)
 └── screens/
-    ├── HomeScreen.js         # Lista de lugares/eventos/rutas con buscador y categorías
-    ├── MapScreen.js          # Mapa con marcadores de lugares y eventos
+    ├── HomeScreen.js         # Lugares cercanos por categoría y rutas (sugeridas y propias)
+    ├── SearchScreen.js       # Explorar: búsqueda y filtros (la misma desde Inicio y desde el Mapa)
+    ├── MapScreen.js          # Mapa con lugares, "Cómo llegar" y visualización de rutas
     ├── RouteEditorScreen.js  # Editor de rutas personalizadas (drag & drop, swipe)
     ├── PlaceDetailScreen.js  # Detalle de un lugar turístico
-    ├── EventDetailScreen.js  # Detalle de un evento
     ├── RouteDetailScreen.js  # Detalle de una ruta con sus paradas
-    ├── SearchScreen.js       # Búsqueda de lugares (la misma desde Inicio y desde el Mapa)
     └── OptionsScreen.js      # Ajustes: idioma, tema, borrar datos, acerca de
 ```
 
 ## Pantallas
 
+La app tiene tres pestañas: **Inicio**, **Mapa** y **Ajustes**.
+
 | Pantalla | Descripción |
 |---|---|
-| `HomeScreen` | Lista de lugares cercanos con buscador y filtro por categoría (Gastronomía, Lugares, Hospedaje, Rutas). En la pestaña Rutas muestra rutas predeterminadas y rutas del usuario |
-| `SearchScreen` | Búsqueda de lugares por nombre, usada tanto desde Inicio como desde el Mapa |
-| `MapScreen` | Mapa con marcadores de lugares y eventos, navegación a destino y visualización de rutas |
+| `HomeScreen` | Lugares a menos de 2 km, filtrados por categoría (Gastronomía, Lugares, Hospedaje), y la sección Rutas con las rutas sugeridas y "Mis rutas". Doble atrás para salir de la app |
+| `SearchScreen` | Explorar: búsqueda de lugares por nombre con filtros de categoría y alcance (cerca o todos). Se usa desde Inicio, desde el Mapa y desde el editor para agregar paradas |
+| `MapScreen` | Mapa con pines por categoría, tu ubicación, "Cómo llegar" con distancia y tiempo estimado, y visualización de rutas paso a paso |
 | `RouteEditorScreen` | Editor de rutas personalizadas: añadir lugares, reordenar arrastrando, eliminar con swipe y guardar con nombre |
-| `PlaceDetailScreen` | Detalle completo de un lugar turístico (fotos, horarios, contacto) |
-| `EventDetailScreen` | Detalle de un evento |
-| `RouteDetailScreen` | Detalle de una ruta con la lista de sus paradas |
-| `OptionsScreen` | Ajustes de la app: idioma (ES/EN/PT), tema (claro/oscuro), borrar datos y sección "Acerca de" |
+| `PlaceDetailScreen` | Detalle de un lugar: fotos, horario con estado abierto/cerrado, dirección con mapa y acciones (Cómo llegar, Agregar a ruta, Llamar, Sitio web, Compartir) |
+| `RouteDetailScreen` | Detalle de una ruta con sus paradas y la distancia total; las sugeridas se pueden guardar en "Mis rutas" |
+| `OptionsScreen` | Ajustes: idioma (ES/EN/PT), tema (claro/oscuro/sistema), borrar datos y sección "Acerca de" con la versión |
+
+## Búsqueda
+
+La búsqueda se hace en el teléfono sobre la lista de lugares que ya se descargó, para perdonar lo que un usuario escribe de verdad: ignora tildes y mayúsculas, entiende plurales ("museos", "hoteles"), tolera errores chicos de tipeo ("pizeria", "restorante") y algunas palabras activan directamente una categoría.
+
+## Distancias
+
+Las distancias que muestra la app (Inicio, Explorar, detalle y mapa) son por calle, calculadas con OSRM, así un mismo lugar muestra el mismo número en todas las pantallas. Si OSRM no responde a tiempo se usa la distancia en línea recta.
 
 ## Internacionalización
 
@@ -95,12 +113,8 @@ Endpoints principales:
 | `GET` | `/places/{id}` | Detalle de un lugar |
 | `GET` | `/routes/presets` | Lista de rutas predeterminadas |
 | `GET` | `/routes/presets/{id}` | Detalle de una ruta con sus lugares en orden |
-| `GET` | `/events` | Todos los eventos |
-| `GET` | `/events/{id}` | Detalle de un evento |
-| `POST` | `/events` | Crear un evento |
-| `DELETE` | `/events/{id}` | Eliminar un evento |
 
-Documentación interactiva disponible en `http://localhost:8000/docs` cuando el backend está corriendo.
+Documentación interactiva disponible en `http://localhost:8000/docs` cuando el backend corre con `ENV=development`.
 
 ## Requisitos
 
